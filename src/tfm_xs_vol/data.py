@@ -1,8 +1,8 @@
 """Data loading: the realized-measure panel (VOLARE) and FRED VIX.
 
-The VOLARE bulk-download layout has not been inspected yet. `load_panel` expects a
-single tidy CSV/Parquet and a column map; adjust `VOLARE_COLUMN_MAP` after the first
-download (see data/README.md).
+`load_panel` reads a single tidy CSV/Parquet. The Binance panel written by
+scripts/build_binance_panel.py is already in the standard layout. For VOLARE (if access
+is granted later), fill `VOLARE_COLUMN_MAP` after the first download (data/README.md).
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-STANDARD_COLUMNS = ["date", "asset", "rv", "rs_neg", "rs_pos", "bpv", "rq"]
+STANDARD_COLUMNS = ["date", "asset", "rv", "rs_neg", "rs_pos", "bpv", "rq", "n_bars", "quote_volume"]
 
 # TODO(after first download): map VOLARE's column names onto the standard names.
 VOLARE_COLUMN_MAP: dict[str, str] = {

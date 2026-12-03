@@ -39,7 +39,22 @@
 
 ## 4. 데이터·모델
 
-- VOLARE (volare.unime.it): 5분 RV, RS±, BPV, RQ. 주식은 2015-01-02부터. 최소 N≈40 (RV-TSFM 논문의 balanced panel).
+**주 데이터: Binance 현물 5분봉 → 일별 5분 RV** (VOLARE는 접근 허가 대기 중이라 대체).
+
+- 진짜 RV(대리값 잡음 논란 없음), 공개·인증 불필요, 2018년 이후, 수십 개 종목.
+- BTC 중심의 강한 공통 요인 → M/U 분해 효과를 보기 좋은 환경.
+- 스트레스 구간이 여럿: 2020-03, 2021-05, 2022-05(LUNA), 2022-11(FTX).
+- 주식 대비 바뀌는 점:
+  - 24시간·365일 → UTC 일 단위, overnight 없음, HAR 창 (7, 30)일 (`--calendar crypto`).
+  - 기본 horizon은 h = 1, 7, 30.
+  - Log-HAR rolling 창은 주식 630거래일 ≈ 2.5년에 맞춰 912일.
+  - VIX 없음 → 스트레스 구간은 "시장 평균 RV 상위 10% 날"(사후 분류, 보고용).
+  - 유니버스: 매일 30일 평균 거래대금 상위 N(=30)개, 최소 250일 이력. 상장 폐지 코인도 원자료에 포함.
+- 주의: 코인별 상장일이 달라 불균형 패널. 거래소 고유 사건(점검, 상장 폐지 직전 급변)이 섞일 수 있음.
+
+**보조 데이터 (주식 버전)**
+
+- VOLARE (volare.unime.it, 허가 후): 5분 RV, RS±, BPV, RQ. 주식은 2015-01-02부터.
 - FRED VIXCLS.
 - TFM: TabPFN-2.5/3.5 (비상업, 연구 가능), TabICLv2 (허용적).
 - 비교: 종목별 Log-HAR(630일 rolling, 매일), pooled HAR, HAR-VIX, market-HAR, pooled LightGBM(고정/월별), Chronos-2 단변량, TTM.

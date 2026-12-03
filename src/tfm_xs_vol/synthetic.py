@@ -32,5 +32,7 @@ def make_panel(n_assets: int = 20, n_days: int = 900, seed: int = 0, jump_days=(
         "rv": rv.ravel(),
     })
     df["rs_neg"] = df["rv"] * rng.uniform(0.4, 0.6, len(df))
+    size = np.tile(rng.lognormal(0, 1, n_assets), n_days)
+    df["quote_volume"] = size * rng.lognormal(0, 0.3, len(df))
     vix = pd.Series(100 * np.sqrt(252 * np.exp(-9.0 + f + 0.3)), index=dates, name="VIXCLS")
     return df, vix

@@ -1,25 +1,44 @@
 # data/
 
-`raw/`와 `processed/`의 내용은 git에 올리지 않는다 (`.gitignore`). 원자료 재배포 조건이 불명확하기 때문이다 (VOLARE의 원천은 상용 공급자 Kibot).
+`raw/`와 `processed/`의 내용은 git에 올리지 않는다 (`.gitignore`). 용량이 크고, 원자료는 언제든 다시 받을 수 있기 때문이다.
 
-## 받아야 할 것
+## 1. Binance 현물 5분봉 (주 데이터)
 
-1. **VOLARE** — https://volare.unime.it
-   - 미국 주식(stocks), 5분 샘플링 realized measures: RV, 양·음 semivariance, bipower variation, realized quarticity.
-   - 기간: 가능한 전체 (주식은 2015-01-02부터).
-   - `data/raw/`에 저장 후, 컬럼 이름을 보고 `src/tfm_xs_vol/data.py`의 `VOLARE_COLUMN_MAP`을 채운다.
-     표준 이름: `date, asset, rv, rs_neg, rs_pos, bpv, rq`. 여러 파일이면 하나의 tidy 파일로 합쳐 `processed/`에 저장.
-   - 이용 조건(인용 요구 등)을 확인해 README에 적어 둔다.
+출처: https://data.binance.vision (Binance 공개 데이터, 계정 불필요, 저장소 MIT 라이선스).
+현물 캔들 월별 파일은 2017-08부터 있다. 파일 경로 형식:
+`data/spot/monthly/klines/<SYMBOL>/5m/<SYMBOL>-5m-<YYYY-MM>.zip` (+ `.CHECKSUM`)
 
-2. **VIX** — https://fred.stlouisfed.org/series/VIXCLS → "Download" → CSV → `data/raw/VIXCLS.csv`
-   (또는 실행 시 `--vix-download`로 자동 다운로드)
+```bash
+python scripts/download_binance.py                  # 기본 목록 약 70개 USDT 페어, 2018-01 ~ 지난달
+python scripts/build_binance_panel.py               # → data/processed/binance_panel.parquet
+```
+
+- 다운로드 스크립트는 SHA-256 체크섬을 검증하고, 이미 받은 파일은 건너뛴다 (중단 후 재실행 가능).
+- 상장 전·상장 폐지 후의 달은 404라 자동으로 건너뛴다.
+- 기본 목록에는 상장 폐지·이름 변경된 코인(LUNA, FTT, MATIC→POL, FTM 등)도 넣었다. 생존 편향을 줄이기 위해서다. 실제 연구 유니버스는 이 목록이 아니라 **매일 그 시점까지의 30일 평균 거래대금 상위 N개**로 정한다 (`features.universe_mask`, 미래 정보 사용 없음).
+- 예상 크기: 5분봉 기준 종목·월당 수백 KB, 전체 1~2GB 안팎 (실제 크기는 받으면서 확인).
+- 2025-01부터 현물 타임스탬프가 밀리초 → 마이크로초로 바뀐다. 변환기가 자동 처리한다.
+
+변환 정의 (UTC 하루, 5분 로그수익률 r_k, 전날 마지막 봉과 이어서 계산):
+`rv = Σ r_k²`, `rs_neg = Σ r_k² 1{r_k<0}`, `rs_pos`, `bpv = (π/2) Σ |r_k||r_{k−1}|`, `rq = (n/3) Σ r_k⁴`, `n_bars`, `quote_volume`(USDT).
+분봉이 90% 미만인 날은 제외한다 (`--min-coverage`).
+
+## 2. VIX (주식 버전에서 사용)
+
+https://fred.stlouisfed.org/series/VIXCLS → Download → CSV → `data/raw/VIXCLS.csv`
+(또는 실행 시 `--vix-download`). 암호화폐 실험에서는 쓰지 않는다.
+
+## 3. VOLARE (접근 허가 대기 중)
+
+https://volare.unime.it — 허가 후 `data/raw/`에 저장하고, 컬럼 이름에 맞게
+`src/tfm_xs_vol/data.py`의 `VOLARE_COLUMN_MAP`을 채운다.
+표준 이름: `date, asset, rv, rs_neg, rs_pos, bpv, rq`.
 
 ## 받은 뒤 확인
 
 ```python
-from tfm_xs_vol.data import load_panel
-from tfm_xs_vol.features import add_trading_index, check_contiguous
-df = add_trading_index(load_panel("data/processed/panel.parquet"))
-print(df.asset.nunique(), df.date.min(), df.date.max())
-print(check_contiguous(df).sort_values().tail())   # 결측 구간이 있는 종목
+import pandas as pd
+p = pd.read_parquet("data/processed/binance_panel.parquet")
+print(p.asset.nunique(), p.date.min(), p.date.max())
+print(p.groupby("asset").date.agg(["min", "max", "size"]).sort_values("min"))
 ```

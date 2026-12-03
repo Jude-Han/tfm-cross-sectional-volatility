@@ -12,7 +12,8 @@
 - Goel et al. (2025), TimesFM 실현변동성 — fine-tuning 필요. https://arxiv.org/abs/2505.11163
 
 ## 데이터
-- VOLARE: Cipollini et al. (2026). https://arxiv.org/abs/2602.19732 · https://volare.unime.it
+- Binance 공개 데이터 (주 데이터): https://data.binance.vision · https://github.com/binance/binance-public-data
+- VOLARE (허가 대기): Cipollini et al. (2026). https://arxiv.org/abs/2602.19732 · https://volare.unime.it
 - FRED VIXCLS: https://fred.stlouisfed.org/series/VIXCLS
 - (선택) Optiver Realized Volatility Prediction (Kaggle): 112종목, 10분 구간, time_id 섞임 → 교환 가능 환경.
 

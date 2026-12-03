@@ -6,11 +6,19 @@ Examples
 # dry run on synthetic data, no TFM needed (a few seconds)
 python scripts/run_pilot.py --synthetic --models ols --modes ts,panel,decomp
 
-# real pilot (after placing the panel and VIX under data/raw/)
-python scripts/run_pilot.py --panel data/raw/volare_us_equities.parquet \
-    --vix data/raw/VIXCLS.csv --models tabpfn --modes ts,panel,decomp --h 1 --step 5
+# crypto pilot (after scripts/download_binance.py and scripts/build_binance_panel.py)
+python scripts/run_pilot.py --panel data/processed/binance_panel.parquet --calendar crypto \
+    --universe-top 30 --models tabpfn --modes ts,panel,decomp --h 1 --step 5
+
+# equity panel with VIX
+python scripts/run_pilot.py --panel data/processed/<panel>.parquet --vix data/raw/VIXCLS.csv ...
 """
 from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # works without `pip install -e .`
 
 import argparse
 import time
@@ -22,8 +30,8 @@ import pandas as pd
 from tfm_xs_vol.baselines import har_forecast, market_forecast
 from tfm_xs_vol.contexts import ContextSpec, build_context
 from tfm_xs_vol.data import load_fred, load_panel
-from tfm_xs_vol.features import (ASSET_FEATURES, OPTIONAL_ASSET_FEATURES, VIX_FEATURE,
-                                 default_feature_sets, demean_by_date, make_features, make_targets)
+from tfm_xs_vol.features import (HAR_WINDOWS, VIX_FEATURE, add_cross_section, default_feature_sets,
+                                 make_features, make_targets, universe_mask)
 from tfm_xs_vol.metrics import dm_test, qlike
 from tfm_xs_vol.synthetic import make_panel
 from tfm_xs_vol.tfm import expected_exp, make_model, midpoint_levels, predict_quantiles
@@ -38,6 +46,11 @@ def parse_args():
     src.add_argument("--synthetic", action="store_true", help="use the synthetic panel")
     p.add_argument("--vix", help="VIXCLS csv from FRED (omit to run without VIX)")
     p.add_argument("--vix-download", action="store_true", help="download VIXCLS from FRED")
+    p.add_argument("--calendar", choices=list(HAR_WINDOWS), default="equity",
+                   help="HAR windows: equity (5,22) trading days, crypto (7,30) calendar days")
+    p.add_argument("--universe-top", type=int, default=None,
+                   help="keep the N most liquid assets each day (trailing 30-day quote volume)")
+    p.add_argument("--min-history", type=int, default=250, help="days of history before an asset is eligible")
     p.add_argument("--h", type=int, default=1)
     p.add_argument("--step", type=int, default=5, help="evaluate every `step`-th trading day")
     p.add_argument("--start", help="first origin date (YYYY-MM-DD)")
@@ -48,16 +61,21 @@ def parse_args():
     p.add_argument("--har-window", type=int, default=630)
     p.add_argument("--K", type=int, default=49, help="number of mid-point quantile levels")
     p.add_argument("--max-assets", type=int, default=None)
-    p.add_argument("--stress-vix", type=float, default=30.0, help="VIX level defining the stress slice")
+    p.add_argument("--stress-vix", type=float, default=30.0,
+                   help="VIX level defining the stress slice (without VIX: top 10%% of market RV days)")
     p.add_argument("--out", default="results/pilot")
     return p.parse_args()
 
 
-def prepare(df: pd.DataFrame, vix: pd.Series | None, h: int) -> pd.DataFrame:
-    df = make_features(df, vix)
+def prepare(df: pd.DataFrame, vix: pd.Series | None, h: int, calendar: str = "equity",
+            top: int | None = None, min_history: int = 250) -> pd.DataFrame:
+    df = make_features(df, vix, windows=HAR_WINDOWS[calendar])
     df = make_targets(df, h)
-    cols = ASSET_FEATURES + [c for c in OPTIONAL_ASSET_FEATURES if c in df]
-    return demean_by_date(df, cols)
+    df = df.loc[universe_mask(df, top=top, min_history=min_history)]
+    df = add_cross_section(df, h)
+    print(f"panel: {df['asset'].nunique()} assets, {df['tidx'].nunique()} days, "
+          f"{df.groupby('tidx')['asset'].size().median():.0f} assets/day (median)")
+    return df
 
 
 def run(df: pd.DataFrame, args) -> pd.DataFrame:
@@ -121,11 +139,14 @@ def summarize(fc: pd.DataFrame, h: int, stress_vix: float) -> pd.DataFrame:
     wide = fc.pivot_table(index=["asset", "tidx"], columns="method", values="qlike").dropna()
     out = []
     bench_asset = wide[BENCH].groupby(level="asset").mean()
-    stress = None
+    # stress slice (reporting only, classified ex post): VIX > level, else top 10% market-RV days
     if VIX_FEATURE in fc:
         v = fc.drop_duplicates("tidx").set_index("tidx")[VIX_FEATURE]
         vix_level = 100 * np.sqrt(np.exp(v) * 252)
         stress = vix_level[vix_level > stress_vix].index
+    else:
+        mkt = np.log(fc.groupby("tidx")["realized"].mean())
+        stress = mkt[mkt >= mkt.quantile(0.9)].index
     for m in wide.columns:
         per_asset_ratio = (wide[m].groupby(level="asset").mean() / bench_asset).mean()
         d_by_date = (wide[m] - wide[BENCH]).groupby(level="tidx").mean()
@@ -149,7 +170,7 @@ def main():
     if args.max_assets:
         keep = sorted(df["asset"].unique())[: args.max_assets]
         df = df.loc[df["asset"].isin(keep)]
-    df = prepare(df, vix, args.h)
+    df = prepare(df, vix, args.h, args.calendar, args.universe_top, args.min_history)
     fc = run(df, args)
     summ = summarize(fc, args.h, args.stress_vix)
     out = Path(args.out)

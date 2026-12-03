@@ -4,8 +4,8 @@ import pytest
 
 from tfm_xs_vol.baselines import har_forecast, market_forecast
 from tfm_xs_vol.contexts import MODES, ContextSpec, build_context
-from tfm_xs_vol.features import (ASSET_FEATURES, default_feature_sets, demean_by_date,
-                                 make_features, make_targets)
+from tfm_xs_vol.features import (add_cross_section, default_feature_sets, make_features,
+                                 make_targets, universe_mask)
 from tfm_xs_vol.metrics import dm_test, qlike
 from tfm_xs_vol.synthetic import make_panel
 from tfm_xs_vol.tfm import OLSQuantiles, expected_exp, midpoint_levels, predict_quantiles
@@ -16,8 +16,7 @@ def panel():
     df, vix = make_panel(n_assets=8, n_days=500, seed=1, jump_days=(400,))
     out = {}
     for h in (1, 5):
-        d = make_targets(make_features(df, vix), h)
-        out[h] = demean_by_date(d, ASSET_FEATURES + ["log_rs_neg"])
+        out[h] = add_cross_section(make_targets(make_features(df, vix), h), h)
     return out
 
 
@@ -83,3 +82,27 @@ def test_baselines_and_ols_adapter(panel):
     ctx = build_context(d, t, ContextSpec("panel", 1, L=60), fs["panel"])
     Q = predict_quantiles(OLSQuantiles(), ctx.X_ctx, ctx.y_ctx, ctx.X_q, midpoint_levels(21))
     assert Q.shape == (len(ctx.X_q), 21) and np.all(np.diff(Q, axis=1) >= 0)
+
+
+def test_reindex_fills_gaps_with_nan():
+    df, _ = make_panel(n_assets=3, n_days=120, seed=2)
+    drop = (df["asset"] == "S01") & (df["date"] == df["date"].unique()[60])
+    d = make_features(df.loc[~drop])
+    s1 = d.loc[d["asset"] == "S01"].reset_index(drop=True)
+    assert len(s1) == 120 and np.isnan(s1.loc[60, "rv"])
+    # every weekly window touching the gap is NaN, the next clean one is not
+    assert s1.loc[60:64, "log_rv_w"].isna().all() and np.isfinite(s1.loc[65, "log_rv_w"])
+
+
+def test_universe_mask_no_lookahead():
+    df, _ = make_panel(n_assets=10, n_days=300, seed=3)
+    d = make_targets(make_features(df), 1)
+    m1 = universe_mask(d, top=4, lookback=30, min_history=100)
+    # changing volume after day 200 must not change membership up to day 200
+    d2 = d.copy()
+    d2.loc[d2["tidx"] > 200, "quote_volume"] *= np.random.default_rng(0).lognormal(0, 3, (d2["tidx"] > 200).sum())
+    m2 = universe_mask(d2, top=4, lookback=30, min_history=100)
+    early = d["tidx"] <= 200
+    assert (m1[early] == m2[early]).all()
+    per_day = d.loc[m1].groupby("tidx").size()
+    assert per_day.max() == 4 and d.loc[m1, "tidx"].min() >= 99
