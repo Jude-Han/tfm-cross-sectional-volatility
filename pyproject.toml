@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tfm-xs-vol"
+version = "0.1.0"
+description = "Cross-sectional volatility forecasting with tabular foundation models"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "pyarrow",
+]
+
+[project.optional-dependencies]
+tfm = ["tabpfn", "tabicl"]               # TabPFN-2.5+ weights: non-commercial licence
+ts = ["chronos-forecasting"]             # Chronos-2 (market-level model, ts comparison)
+gbm = ["lightgbm"]
+dev = ["pytest", "jupyterlab", "matplotlib"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

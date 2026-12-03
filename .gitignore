@@ -1,0 +1,34 @@
+# data and outputs (see data/README.md)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+results/*
+!results/.gitkeep
+*.parquet
+*.pq
+*.ckpt
+*.pt
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# notebooks
+.ipynb_checkpoints/
+
+# secrets / local
+.env
+*.token
+
+# macOS / editors / Office lock files
+.DS_Store
+.vscode/
+.idea/
+~$*
