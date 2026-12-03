@@ -41,11 +41,13 @@ tfm-xs-vol/
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"          # 핵심 + 테스트
-pip install -e ".[tfm]"          # TabPFN, TabICL (PyTorch 포함, 용량 큼)
-pip install -e ".[ts,gbm]"       # 선택: Chronos-2, LightGBM
-pytest                            # 14개 테스트 통과해야 함
+python -m pip install -e ".[dev]"     # 핵심 + 테스트
+python -m pip install -e ".[tfm]"     # TabPFN, TabICL (PyTorch 포함, 용량 큼)
+python -m pip install -e ".[ts,gbm]"  # 선택: Chronos-2, LightGBM
+python -m pytest                       # 14개 테스트 통과해야 함
 ```
+
+`pytest`/`pip`를 그냥 쓰면 venv 밖(예: Homebrew Python)의 것이 실행될 수 있다. `which python`이 `.venv/bin/python`을 가리키는지 확인하고, 항상 `python -m ...` 형태로 실행한다.
 
 TabPFN-2.5 이후 가중치는 Hugging Face **gated** 모델이다. https://huggingface.co/Prior-Labs/tabpfn_3_5 에서 약관 동의 후 `hf auth login` 필요. (비상업 라이선스 — 연구 용도는 가능.) TabICLv2는 허용적 라이선스로 자동 다운로드된다.
 
