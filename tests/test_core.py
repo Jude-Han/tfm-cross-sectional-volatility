@@ -106,3 +106,14 @@ def test_universe_mask_no_lookahead():
     assert (m1[early] == m2[early]).all()
     per_day = d.loc[m1].groupby("tidx").size()
     assert per_day.max() == 4 and d.loc[m1, "tidx"].min() >= 99
+
+
+def test_market_forecast_vix(panel):
+    d = panel[1]
+    M0, s0 = market_forecast(d, 450, 1, window=300, model="har")
+    M1, s1 = market_forecast(d, 450, 1, window=300, model="har-vix")
+    assert np.isfinite(M1) and s1 > 0 and M0 != M1
+    # synthetic VIX is driven by the true market factor, so adding it must not hurt the in-sample fit much
+    assert s1 <= s0 * 1.05
+    no_vix = d.drop(columns=["log_vix2"])
+    assert np.isnan(market_forecast(no_vix, 450, 1, window=300, model="har-vix")[0])

@@ -28,11 +28,24 @@ python scripts/build_binance_panel.py               # → data/processed/binance
 https://fred.stlouisfed.org/series/VIXCLS → Download → CSV → `data/raw/VIXCLS.csv`
 (또는 실행 시 `--vix-download`). 암호화폐 실험에서는 쓰지 않는다.
 
-## 3. VOLARE (접근 허가 대기 중)
+## 3. VOLARE 미국 주식 (보조 데이터, 주식 + VIX 버전)
 
-https://volare.unime.it — 허가 후 `data/raw/`에 저장하고, 컬럼 이름에 맞게
-`src/tfm_xs_vol/data.py`의 `VOLARE_COLUMN_MAP`을 채운다.
-표준 이름: `date, asset, rv, rs_neg, rs_pos, bpv, rq`.
+https://volare.unime.it → Realized Variance → Stocks. 받은 폴더(`realized_variance_stocks_YYYYMMDD/`)를 그대로 `data/raw/`에 둔다.
+현재 받은 것: 40종목(다우·S&P100 대형주), 2015-01-02 ~ 2026-10-30, 2,975거래일, 결측 없음.
+
+```bash
+python scripts/build_volare_panel.py                    # rv5 → data/processed/volare_stocks_panel.parquet
+python scripts/build_volare_panel.py --measure rv5_ss   # 견고성: 5분 subsampled RV (또는 rk)
+```
+
+매핑: `symbol→asset, rv5→rv, rsn5→rs_neg, rsp5→rs_pos, bv5→bpv, rq5→rq`, `quote_volume = volume × close_price`.
+인용: Cipollini et al. (2026), VOLARE, doi:10.48550/arXiv.2602.19732.
+
+## 4. 종목 분할 규칙 (Binance)
+
+7일을 넘는 공백이 있으면 그 뒤를 별도 종목(`~2`)으로 나눈다 (`--max-gap-days`).
+같은 티커가 다른 코인으로 재사용되거나(LUNAUSDT: 2022-05 붕괴 후 재출시된 새 체인) 장기 거래정지(FTTUSDT 313일)된 경우를 분리하기 위해서다.
+현재 데이터에서는 `LUNAUSDT~2`, `FTTUSDT~2`, `ALGOUSDT~2`가 생긴다.
 
 ## 받은 뒤 확인
 

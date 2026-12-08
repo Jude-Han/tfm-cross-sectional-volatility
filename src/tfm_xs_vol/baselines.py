@@ -47,17 +47,36 @@ def har_forecast(df: pd.DataFrame, t: int, h: int, window: int = 630, pooled: bo
     return pd.DataFrame(rows, columns=["asset", "tidx", "forecast"])
 
 
-def market_forecast(df: pd.DataFrame, t: int, h: int, window: int = 630) -> tuple[float, float]:
-    """HAR on the date-level market series: M^{(h)}_t on (m_d, m_w, m_m).
+MARKET_MODELS = ("har", "har-vix")
 
-    Returns (M_hat, residual variance). Swap this for Chronos-2 etc. in experiments
-    (see tfm.py) -- the decomp layout only needs a mean and a variance for M.
+
+def market_forecast(df: pd.DataFrame, t: int, h: int, window: int = 630,
+                    model: str = "har") -> tuple[float, float]:
+    """Time-series model for the market part M^{(h)}_t of the decomp layout.
+
+    model="har"     : M on (m_d, m_w, m_m)                      -- market HAR
+    model="har-vix" : M on (m_d, m_w, m_m, log VIX^2_t)         -- market HAR-VIX
+    VIX is the option market's 30-day forward-looking variance, so it reacts to a
+    regime change the same day, while the HAR lags only see realized history.
+
+    Returns (M_hat, residual variance); NaN if the model cannot be fit (e.g. no VIX).
+    Swap this for Chronos-2 etc. -- the decomp layout only needs a mean and a variance.
     """
+    from .features import VIX_FEATURE
+    if model not in MARKET_MODELS:
+        raise ValueError(f"market model must be one of {MARKET_MODELS}")
+    feats = list(MARKET_FEATURES)
+    if model == "har-vix":
+        if VIX_FEATURE not in df:
+            return np.nan, np.nan
+        feats.append(VIX_FEATURE)
     ycol = f"M_{h}"
-    dates = df.groupby("tidx")[MARKET_FEATURES + [ycol]].first()
+    dates = df.groupby("tidx")[feats + [ycol]].first()
     hist = dates.loc[(dates.index + h <= t) & (dates.index > t - h - window)].dropna()
-    if t not in dates.index or len(hist) <= len(MARKET_FEATURES) + 1:
+    if t not in dates.index or len(hist) <= len(feats) + 1:
         return np.nan, np.nan
-    xq = dates.loc[[t], MARKET_FEATURES].to_numpy(dtype=float)
-    yhat, s2 = ols_fit_predict(hist[MARKET_FEATURES].to_numpy(dtype=float), hist[ycol].to_numpy(dtype=float), xq)
+    xq = dates.loc[[t], feats].to_numpy(dtype=float)
+    if not np.isfinite(xq).all():
+        return np.nan, np.nan
+    yhat, s2 = ols_fit_predict(hist[feats].to_numpy(dtype=float), hist[ycol].to_numpy(dtype=float), xq)
     return float(yhat[0]), s2

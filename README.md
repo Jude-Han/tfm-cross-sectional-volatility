@@ -2,7 +2,7 @@
 
 **연구 질문.** 같은 TFM 가중치를 쓰되, 실현변동성 예측 문제를 *어떤 행들로* context를 구성하느냐(시계열 / 단면 / 패널 / 시장·상대 분해)에 따라 성능이 어떻게 달라지는가? 학습 없이 매일 context만 갈아 끼우는 TFM이 "매일 재추정한 HAR이 ML을 이긴다"는 결과(HARd to Beat)를 뒤집을 수 있는가?
 
-**데이터.** Binance 현물 5분봉(data.binance.vision, 공개·인증 불필요)으로 만든 일별 5분 RV 패널. 24시간 시장이므로 UTC 일 단위, HAR 창은 7·30일. VOLARE(미국 주식)는 접근 허가 후 추가 예정.
+**데이터.** (1) Binance 현물 5분봉(data.binance.vision)으로 만든 일별 5분 RV 패널 — 73개 코인(분할 포함), 2018-01 ~ 2026-10, UTC 일 단위, HAR 창 7·30일. (2) VOLARE 미국 주식 40종목 5분 RV, 2015-01 ~ 2026-10, + FRED VIX.
 
 자세한 설계: [`docs/experiment_design.md`](docs/experiment_design.md) · 선행연구: [`docs/literature.md`](docs/literature.md) · 데이터: [`data/README.md`](data/README.md)
 
@@ -73,7 +73,14 @@ python scripts/build_binance_panel.py
 # 3) 파일럿: 유동성 상위 30종목, h=1, 5일 간격, TabPFN
 python scripts/run_pilot.py --panel data/processed/binance_panel.parquet --calendar crypto \
     --universe-top 30 --har-window 912 --models tabpfn --modes ts,panel,decomp --h 1 --step 5
+
+# 주식 버전 (VOLARE + VIX). decomp의 시장 수준 모델: har(기본) / har-vix — 둘 다 주면 U는 한 번만 예측
+python scripts/build_volare_panel.py
+python scripts/run_pilot.py --panel data/processed/volare_stocks_panel.parquet --vix data/raw/VIXCLS.csv \
+    --calendar equity --models tabpfn --modes ts,panel,decomp --market-model har,har-vix --h 1 --step 5
 ```
+
+`decomp` 결과는 시장 모델별로 `<model>_decomp`(시장 HAR), `<model>_decomp_mvix`(시장 HAR-VIX)로 저장된다.
 
 출력: `results/pilot/forecasts_h{h}.csv`, `summary_h{h}.csv` — QLIKE, 종목별 Log-HAR 대비 손실비, DM 검정, 스트레스 구간(시장 RV 상위 10% 날, VIX가 있으면 VIX>30) 손실비.
 
@@ -81,8 +88,21 @@ python scripts/run_pilot.py --panel data/processed/binance_panel.parquet --calen
 
 - [x] 핵심 모듈, 누출·유니버스 테스트, 합성 데이터 파일럿
 - [x] Binance 다운로드·변환기 (가짜 zip으로 ms/µs·헤더·결측 분봉 처리 검증)
-- [ ] 실제 Binance 원자료 다운로드 → 패널 생성
-- [ ] TabPFN/TabICL 어댑터를 실제 가중치로 확인 (반환 형식은 소스에서 확인함: TabPFN `predict(output_type="quantiles", quantiles=...)` → 배열 리스트, TabICL `predict(output_type="quantiles", alphas=...)` → (n, K) 배열)
-- [ ] 파일럿 (h=1, 5일 간격, ts/panel/decomp, TabPFN) → H1·H3 방향 확인
-- [ ] 전체 실험 (h=1,7,30, 매일, TabPFN+TabICL, LightGBM, Chronos-2 시장 모델, N×L ablation, unseen 종목)
-- [ ] (VOLARE 허가 시) 미국 주식 + VIX 버전
+- [x] 실제 Binance 원자료 다운로드 → 패널 생성 (73개, 공백 분할 적용)
+- [x] VOLARE 주식 40종목 패널 생성
+- [x] 실데이터 기준선: HAR + OLS 대체 모델 (`results/baselines_ols/`)
+- [x] TabPFN 어댑터를 실제 가중치로 확인 (TabPFN v2.5, MPS)
+- [x] 주식 + VIX: TabPFN panel·decomp, h=1, 5일 간격 (`results/tabpfn_volare_s5*`)
+- [x] OLS·HAR h=5·22 (`results/ols_volare_s5_L120_h{5,22}/`)
+- [x] LightGBM 기준선 (고정·월별 재학습), h=1·5·22 (`scripts/run_lgbm.py`, `results/lgbm_volare_s5_h*/`)
+- [x] 결과 정리: [`docs/results.md`](docs/results.md), 표 `docs/tables/`, 그림 9
+- [ ] TabPFN decomp h=5, TabPFN ts, TabICL
+- [ ] N×L ablation (H2), unseen 종목 (H5), Chronos-2 시장 모델
+
+LightGBM 기준선 (주식, h=1, 2코어에서 약 10분):
+
+```bash
+python scripts/run_lgbm.py --panel data/processed/volare_stocks_panel.parquet --vix data/raw/VIXCLS.csv \
+    --calendar equity --h 1 --step 5 --refit fixed,monthly --targets panel,decomp \
+    --market-model har,har-vix --out results/lgbm_volare_s5_h1
+```

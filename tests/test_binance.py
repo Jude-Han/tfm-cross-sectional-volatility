@@ -65,3 +65,13 @@ def test_load_panel_keeps_volume(tmp_path):
     build_panel(tmp_path / "raw", verbose=False).to_parquet(tmp_path / "p.parquet")
     df = load_panel(tmp_path / "p.parquet")
     assert {"quote_volume", "rs_neg", "n_bars"} <= set(df.columns)
+
+
+def test_split_on_gaps():
+    from tfm_xs_vol.binance import split_on_gaps
+    d = pd.DataFrame({"date": pd.to_datetime(["2022-05-10", "2022-05-11", "2022-06-01", "2022-06-02",
+                                              "2022-05-10", "2022-05-12"]),
+                      "asset": ["L", "L", "L", "L", "B", "B"], "rv": 1.0})
+    s = split_on_gaps(d, max_gap_days=7)
+    assert sorted(s["asset"].unique()) == ["B", "L", "L~2"]
+    assert (s.loc[s["asset"] == "L~2", "date"] >= "2022-06-01").all()

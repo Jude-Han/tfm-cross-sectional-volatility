@@ -23,11 +23,13 @@ def main() -> None:
     p.add_argument("--interval", default="5m", choices=["1m", "5m"])
     p.add_argument("--min-coverage", type=float, default=0.9,
                    help="drop days with fewer than this share of bars")
+    p.add_argument("--max-gap-days", type=int, default=7,
+                   help="split an asset into separate segments at gaps longer than this")
     p.add_argument("--out", default="data/processed/binance_panel.parquet")
     a = p.parse_args()
 
     print(f"building daily realized measures from {a.raw}/")
-    panel = build_panel(a.raw, a.interval, a.min_coverage)
+    panel = build_panel(a.raw, a.interval, a.min_coverage, max_gap_days=a.max_gap_days)
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     panel.to_parquet(out, index=False)

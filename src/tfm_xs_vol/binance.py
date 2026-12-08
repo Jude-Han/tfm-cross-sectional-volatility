@@ -100,8 +100,22 @@ def build_symbol(symbol_dir: str | Path, interval: str = "5m", min_coverage: flo
     return out
 
 
+def split_on_gaps(panel: pd.DataFrame, max_gap_days: int = 7) -> pd.DataFrame:
+    """Treat each stretch separated by a gap > `max_gap_days` as a separate asset.
+
+    Tickers are sometimes reused for a different token (LUNAUSDT after the May-2022 collapse
+    is the relaunched chain) or trading is suspended for months (FTTUSDT). Later segments
+    get the suffix `~2`, `~3`, ... so no layout ever bridges the break.
+    """
+    out = panel.sort_values(["asset", "date"]).copy()
+    gap = out.groupby("asset")["date"].diff().dt.days
+    seg = (gap > max_gap_days).groupby(out["asset"]).cumsum().astype(int)
+    out["asset"] = np.where(seg > 0, out["asset"] + "~" + (seg + 1).astype(str), out["asset"])
+    return out.reset_index(drop=True)
+
+
 def build_panel(raw_dir: str | Path, interval: str = "5m", min_coverage: float = 0.9,
-                verbose: bool = True) -> pd.DataFrame:
+                verbose: bool = True, max_gap_days: int | None = 7) -> pd.DataFrame:
     raw_dir = Path(raw_dir)
     parts = []
     for sd in sorted(p for p in raw_dir.iterdir() if p.is_dir()):
@@ -111,4 +125,7 @@ def build_panel(raw_dir: str | Path, interval: str = "5m", min_coverage: float =
             print(f"  {sd.name:<12} {len(df):>5} days  {span}")
         if len(df):
             parts.append(df)
-    return pd.concat(parts, ignore_index=True).sort_values(["asset", "date"]).reset_index(drop=True)
+    panel = pd.concat(parts, ignore_index=True)
+    if max_gap_days is not None:
+        panel = split_on_gaps(panel, max_gap_days)
+    return panel.sort_values(["asset", "date"]).reset_index(drop=True)
