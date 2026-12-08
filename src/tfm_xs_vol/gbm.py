@@ -44,6 +44,45 @@ def fit_lgbm(X: np.ndarray, y: np.ndarray, order: np.ndarray, params: dict | Non
     return final, s2
 
 
+QUANTILE_LEVELS = (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.975, 0.99)
+
+
+class QuantileGBM:
+    """One LightGBM quantile regressor per level; predictions are sorted (rearrangement, so the
+    quantiles never cross) and linearly interpolated to any levels inside [min, max] level."""
+
+    def __init__(self, models: list, levels):
+        self.models, self.levels = models, np.asarray(levels, float)
+
+    def predict(self, X: np.ndarray, out_levels) -> np.ndarray:
+        Q = np.sort(np.column_stack([m.predict(X) for m in self.models]), axis=1)
+        return np.vstack([np.interp(out_levels, self.levels, row) for row in Q])
+
+
+def fit_lgbm_quantiles(X: np.ndarray, y: np.ndarray, order: np.ndarray, levels=QUANTILE_LEVELS,
+                       params: dict | None = None, val_frac: float = 0.1, seed: int = 0) -> QuantileGBM:
+    """Distribution baseline: LightGBM quantile regression at `levels`.
+
+    The number of trees is chosen once, by early stopping of the median (pinball loss) on the
+    latest `val_frac` of dates; every level is then fit on all rows with that many trees.
+    """
+    import lightgbm as lgb
+
+    base = {**DEFAULT_PARAMS, "learning_rate": 0.05, "n_estimators": 1000, **(params or {}),
+            "random_state": seed, "objective": "quantile"}
+    cut = np.quantile(order, 1 - val_frac)
+    tr, va = order < cut, order >= cut
+    med = lgb.LGBMRegressor(**{**base, "alpha": 0.5, "metric": "quantile"})
+    med.fit(X[tr], y[tr], eval_set=[(X[va], y[va])], callbacks=[lgb.early_stopping(50, verbose=False)])
+    best = max(int(med.best_iteration_ or base["n_estimators"]), 50)
+    models = []
+    for a in levels:
+        m = lgb.LGBMRegressor(**{**base, "alpha": a, "n_estimators": best})
+        m.fit(X, y)
+        models.append(m)
+    return QuantileGBM(models, levels)
+
+
 def training_rows(df: pd.DataFrame, r: int, h: int, features: list[str], target: str,
                   window: int | None = None) -> pd.DataFrame:
     """Rows whose target is observed by refit date r (tidx + h <= r): no look-ahead."""

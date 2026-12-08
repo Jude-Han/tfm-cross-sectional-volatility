@@ -409,15 +409,21 @@ def ratio_ci_hac(w: pd.DataFrame, a: str, b: str, h: int, step: int = 5) -> tupl
 
 
 def load_horizons(root: Path) -> dict[int, pd.DataFrame]:
-    """Wide QLIKE tables per horizon: h=1 with TabPFN, h=5 and 22 with OLS/HAR/LightGBM only."""
+    """Wide QLIKE tables per horizon: TabPFN at h=1 and 5, OLS/HAR/LightGBM at h=1, 5, 22.
+
+    lgbm120_*: LightGBM given TabPFN's own 120-day window, refit at every origin. Missing files are skipped.
+    """
     res = root / "results"
     paths = {1: ["tabpfn_volare_s5/forecasts_h1.csv", "tabpfn_volare_s5_panel/forecasts_h1.csv",
-                 "ols_volare_s5_L120/forecasts_h1.csv", "lgbm_volare_s5_h1/forecasts_h1.csv"]}
+                 "ols_volare_s5_L120/forecasts_h1.csv", "lgbm_volare_s5_h1/forecasts_h1.csv",
+                 "lgbm120_volare_s5_h1/forecasts_h1.csv"],
+             5: ["tabpfn_volare_s5_h5/forecasts_h5.csv", "lgbm120_volare_s5_h5/forecasts_h5.csv"],
+             22: []}
     for h in (5, 22):
-        paths[h] = [f"ols_volare_s5_L120_h{h}/forecasts_h{h}.csv", f"lgbm_volare_s5_h{h}/forecasts_h{h}.csv"]
+        paths[h] += [f"ols_volare_s5_L120_h{h}/forecasts_h{h}.csv", f"lgbm_volare_s5_h{h}/forecasts_h{h}.csv"]
     out = {}
     for h, ps in paths.items():
-        f = pd.concat([pd.read_csv(res / p) for p in ps], ignore_index=True)
+        f = pd.concat([pd.read_csv(res / p) for p in ps if (res / p).exists()], ignore_index=True)
         f = f.drop_duplicates(["asset", "tidx", "method"])
         out[h] = f.pivot_table(index=["asset", "tidx"], columns="method", values="qlike").dropna()
     return out
@@ -447,10 +453,12 @@ def build_fig9(ws: dict[int, pd.DataFrame]):
         ends[i][0] = max(ends[i][0], ends[i - 1][0] + 0.055)
     for y, lab, c in ends:
         a1.text(x[-1] + 0.2, y, lab, color=c, va="center", fontsize=10)
-    tp = ratio_ci_hac(ws[1], "tabpfn_decomp", "har_asset", 1)
-    a1.errorbar([x[0] - 0.22], [tp[0]], yerr=[[tp[0] - tp[1]], [tp[2] - tp[0]]], color=ORANGE, marker="D", ms=7,
-                lw=0, elinewidth=1.0)
-    a1.text(x[0] - 0.22, tp[1] - 0.012, "TabPFN decomp\n(h=1만 실행)", color=ORANGE, ha="center", va="top",
+    th = [h for h in hs if "tabpfn_decomp" in ws[h]]
+    tp = [ratio_ci_hac(ws[h], "tabpfn_decomp", "har_asset", h) for h in th]
+    tx = np.array([hs.index(h) for h in th]) - 0.2
+    a1.errorbar(tx, [v[0] for v in tp], yerr=[[v[0] - v[1] for v in tp], [v[2] - v[0] for v in tp]], color=ORANGE,
+                marker="D", ms=7, lw=1.8, elinewidth=1.0)
+    a1.text(tx[0], tp[0][1] - 0.012, "TabPFN decomp\n(h=22 미실행)", color=ORANGE, ha="center", va="top",
             fontsize=10)
     a1.axhline(1, color=GRAY, lw=1.2)
     yt = [0.8, 1.0, 1.2, 1.4, 1.6]
@@ -462,21 +470,27 @@ def build_fig9(ws: dict[int, pd.DataFrame]):
     a1.set_title("a  decomp는 예측 기간이 길어져도 유지, panel은 무너짐")
     ygrid(a1)
 
-    comps = [("tabpfn_decomp", "lgbm_decomp_monthly", "TabPFN ÷ LightGBM", ORANGE),
-             ("tabpfn_decomp", "ols_decomp", "TabPFN ÷ OLS", ORANGE),
-             ("lgbm_decomp_monthly", "ols_decomp", "LightGBM ÷ OLS", AQUA),
-             ("lgbm_decomp_monthly", "lgbm_decomp_fixed", "LightGBM 월별 ÷ 고정 재학습", AQUA)]
+    comps = [("tabpfn_decomp", "lgbm120_decomp_origin", "TabPFN ÷ LightGBM\n(같은 최근 120일)", ORANGE),
+             ("tabpfn_decomp", "lgbm_decomp_monthly", "TabPFN ÷ LightGBM\n(전체 이력)", ORANGE),
+             ("lgbm120_decomp_origin", "lgbm_decomp_monthly", "LightGBM 120일\n÷ 전체 이력", AQUA),
+             ("tabpfn_decomp", "ols_decomp", "TabPFN ÷ OLS\n(같은 120일)", ORANGE)]
     for i, (a, b, lab, c) in enumerate(comps):
-        r, lo, hi = ratio_ci_hac(ws[1], a, b, 1)
-        a2.plot([lo, hi], [i, i], color=c, lw=2.2, solid_capstyle="round")
-        a2.plot([r], [i], "o", color=c, ms=8)
-        a2.text(hi + 0.0015, i, f"{r:.3f}", va="center", fontsize=10, color=INK)
+        for h, dy, mk, fill in ((1, -0.14, "o", c), (5, 0.14, "s", "white")):
+            if a not in ws[h] or b not in ws[h]:
+                continue
+            r, lo, hi = ratio_ci_hac(ws[h], a, b, h)
+            a2.plot([lo, hi], [i + dy, i + dy], color=c, lw=2.0, solid_capstyle="round")
+            a2.plot([r], [i + dy], mk, color=c, mfc=fill, mew=1.8, ms=7)
+            a2.text(hi + 0.002, i + dy, f"{r:.3f}", va="center", fontsize=10, color=INK)
+    a2.plot([], [], "o", color=INK2, ms=7, label="h=1")
+    a2.plot([], [], "s", color=INK2, mfc="white", mew=1.8, ms=7, label="h=5")
+    a2.legend(loc="lower right", fontsize=10)
     a2.axvline(1, color=GRAY, lw=1.2)
     a2.set_yticks(range(len(comps)), [c[2] for c in comps])
     a2.invert_yaxis()
-    a2.set_xlim(0.975, 1.012)
-    a2.set_xlabel("손실비 (95% 구간), h=1, 모두 decomp 배치\n← 왼쪽 모델이 더 좋음")
-    a2.set_title("b  decomp 안에서: TabPFN ≈ LightGBM > OLS")
+    a2.set_xlim(0.965, 1.06)
+    a2.set_xlabel("손실비 (95% 구간), 모두 decomp 배치\n← 왼쪽 모델이 더 좋음")
+    a2.set_title("b  같은 데이터면 TabPFN ≥ LightGBM, 긴 이력은 LightGBM 몫")
     xgrid(a2)
     fig.tight_layout(w_pad=3)
     return fig
@@ -484,6 +498,89 @@ def build_fig9(ws: dict[int, pd.DataFrame]):
 
 def fig9_horizon_lgbm(out: Path, ws: dict[int, pd.DataFrame]) -> None:
     save(build_fig9(ws), out, "fig9_horizon_lgbm.png")
+
+
+DIST_METHODS = [  # (method, label, colour, linestyle, marker); all in the decomp layout, market HAR
+    ("tabpfn_decomp", "TabPFN (120일 문맥)", ORANGE, "-", "D"),
+    ("lgbmq_decomp", "LightGBM 분위수 (전체 이력)", AQUA, "-", "^"),
+    ("lgbmq120_decomp", "LightGBM 분위수 (같은 120일)", AQUA, "--", "^"),
+    ("lgbm_decomp", "LightGBM 평균+정규 (전체 이력)", GRAY, "-", "o"),
+    ("ols_decomp", "OLS 평균+정규 (같은 120일)", BLUE, "-", "s"),
+]
+
+
+def load_dist_scores(root: Path) -> dict[int, pd.DataFrame]:
+    """Per-row PIT and CRPS of the log-RV predictive distribution (from the distribution evaluation)."""
+    d = root / "results" / "dist_scores"
+    return {h: pd.read_csv(d / f"dist_scores_h{h}.csv") for h in (1, 5) if (d / f"dist_scores_h{h}.csv").exists()}
+
+
+def build_fig10(sc: dict[int, pd.DataFrame]):
+    """(a) upper-tail calibration, h=1; (b) 99% exceedance overall vs VIX>30; (c) CRPS relative to TabPFN."""
+    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(16.5, 5.2), gridspec_kw={"width_ratios": [1.0, 1.15, 1.1]})
+    d1 = sc[1]
+    alphas = np.array([0.2, 0.1, 0.05, 0.025, 0.01])
+    a1.plot(alphas, alphas, color=GRAY, lw=1.2, label="완벽한 보정 (대각선)")
+    for m, lab, c, ls, mk in DIST_METHODS:
+        p = d1.loc[d1.method == m, "pit"].to_numpy()
+        a1.plot(alphas, [(p > 1 - a).mean() for a in alphas], color=c, ls=ls, marker=mk, ms=6, lw=1.8, label=lab)
+    a1.set_xscale("log"); a1.set_yscale("log")
+    ticks = [0.01, 0.025, 0.05, 0.1, 0.2]
+    a1.set_xticks(ticks, ["1%", "2.5%", "5%", "10%", "20%"]); a1.set_yticks(ticks, ["1%", "2.5%", "5%", "10%", "20%"])
+    a1.minorticks_off()
+    a1.set_xlabel("명목 상단 꼬리 확률 (예: 1% = 99% 분위수)")
+    a1.set_ylabel("실제로 그 분위수를 넘은 비율")
+    a1.set_title("a  상단 꼬리 보정 (h=1)")
+    a1.legend(loc="lower right", fontsize=9.5)
+    ygrid(a1)
+
+    lvl = 100 * np.sqrt(np.exp(d1["log_vix2"]) * 252)
+    x = np.arange(len(DIST_METHODS)); w = 0.4
+    for k, (m, lab, c, ls, mk) in enumerate(DIST_METHODS):
+        sel = d1.method == m
+        allr = (d1.loc[sel, "pit"] > 0.99).mean() * 100
+        st = (d1.loc[sel & (lvl > 30), "pit"] > 0.99).mean() * 100
+        a2.bar(k - w / 2, allr, w, color=c, alpha=0.55)
+        a2.bar(k + w / 2, st, w, color=c, hatch="//", edgecolor="white")
+        a2.text(k - w / 2, allr + 0.12, f"{allr:.1f}", ha="center", fontsize=10, color=INK)
+        a2.text(k + w / 2, st + 0.12, f"{st:.1f}", ha="center", fontsize=10, color=INK)
+    a2.axhline(1, color=GRAY, lw=1.2, ls="--", label="목표 1%")
+    short = {"tabpfn_decomp": "TabPFN\n120일", "lgbmq_decomp": "GBM 분위\n전체 이력", "lgbmq120_decomp": "GBM 분위\n120일",
+             "lgbm_decomp": "GBM 정규\n전체 이력", "ols_decomp": "OLS 정규\n120일"}
+    a2.set_xticks(x, [short.get(m, m) for m, *_ in DIST_METHODS], fontsize=9.5)
+    a2.set_ylabel("99% 분위수 초과율 (%)")
+    a2.bar(np.nan, np.nan, color=INK2, alpha=0.55, label="전체 기간")
+    a2.bar(np.nan, np.nan, color=INK2, hatch="//", edgecolor="white", label="VIX>30")
+    a2.legend(loc="upper left", fontsize=10)
+    a2.set_title("b  변동성 VaR(99%) 초과율, h=1")
+    ygrid(a2)
+
+    ref = "tabpfn_decomp"
+    rows = [m for m, *_ in DIST_METHODS if m != ref]
+    for i, m in enumerate(rows):
+        lab, c = next((lab, c) for mm, lab, c, *_ in DIST_METHODS if mm == m)
+        for h, dy, mk, fill in ((1, -0.14, "o", c), (5, 0.14, "s", "white")):
+            if h not in sc:
+                continue
+            w_ = sc[h].pivot_table(index=["asset", "tidx"], columns="method", values="crps")
+            r, lo, hi = ratio_ci_hac(w_, m, ref, h)
+            a3.plot([lo, hi], [i + dy, i + dy], color=c, lw=2.0, solid_capstyle="round")
+            a3.plot([r], [i + dy], mk, color=c, mfc=fill, mew=1.8, ms=7)
+            a3.text(hi + 0.0015, i + dy, f"{r:.3f}", va="center", fontsize=10, color=INK)
+    a3.plot([], [], "o", color=INK2, ms=7, label="h=1"); a3.plot([], [], "s", color=INK2, mfc="white", mew=1.8, ms=7, label="h=5")
+    a3.legend(loc="lower left", fontsize=10)
+    a3.axvline(1, color=GRAY, lw=1.2)
+    a3.set_yticks(range(len(rows)), [next(lab for mm, lab, *_ in DIST_METHODS if mm == m).replace(" (", "\n(") for m in rows])
+    a3.invert_yaxis()
+    a3.set_xlabel("CRPS ÷ TabPFN (95% 구간)\n1보다 크면 TabPFN의 분포가 더 정확 →")
+    a3.set_title("c  분포 점수(CRPS): 같은 데이터면 TabPFN ≥ 분위수 GBM")
+    xgrid(a3)
+    fig.tight_layout(w_pad=2.5)
+    return fig
+
+
+def fig10_distribution(out: Path, sc: dict[int, pd.DataFrame]) -> None:
+    save(build_fig10(sc), out, "fig10_distribution.png")
 
 
 def main() -> None:
@@ -516,6 +613,8 @@ def main() -> None:
     fig8_crypto(out, root)
     if (root / "results/lgbm_volare_s5_h22").exists():
         fig9_horizon_lgbm(out, load_horizons(root))
+    if (root / "results/dist_scores/dist_scores_h1.csv").exists():
+        fig10_distribution(out, load_dist_scores(root))
 
 
 if __name__ == "__main__":

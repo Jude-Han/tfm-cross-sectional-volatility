@@ -24,3 +24,17 @@ def test_fit_lgbm_recovers_signal():
     m, s2 = fit_lgbm(X, y, np.arange(n))
     assert 0.003 < s2 < 0.05
     assert np.corrcoef(m.predict(X), y)[0, 1] > 0.95
+
+
+def test_quantile_gbm_monotone_and_calibrated():
+    pytest.importorskip("lightgbm")
+    from tfm_xs_vol.gbm import fit_lgbm_quantiles
+    from tfm_xs_vol.tfm import midpoint_levels
+    rng = np.random.default_rng(1)
+    n = 6000
+    X = rng.normal(size=(n, 2))
+    y = X[:, 0] + 0.3 * rng.standard_t(5, size=n)
+    Q = fit_lgbm_quantiles(X, y, np.arange(n)).predict(X[:2000], midpoint_levels(49))
+    assert Q.shape == (2000, 49) and (np.diff(Q, axis=1) >= 0).all()
+    pit = (Q < y[:2000, None]).mean(axis=1)
+    assert 0.74 < ((pit > 0.1) & (pit < 0.9)).mean() < 0.9

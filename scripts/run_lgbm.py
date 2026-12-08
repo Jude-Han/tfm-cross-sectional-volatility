@@ -30,7 +30,8 @@ from run_pilot import MARKET_SUFFIX, prepare, summarize
 from tfm_xs_vol.baselines import har_forecast, market_forecast
 from tfm_xs_vol.data import load_fred, load_panel
 from tfm_xs_vol.features import HAR_WINDOWS, VIX_FEATURE, default_feature_sets
-from tfm_xs_vol.gbm import fit_lgbm, training_rows
+from tfm_xs_vol.gbm import fit_lgbm, fit_lgbm_quantiles, training_rows
+from tfm_xs_vol.tfm import midpoint_levels
 from tfm_xs_vol.metrics import qlike
 
 
@@ -47,13 +48,20 @@ def parse_args():
     p.add_argument("--end")
     p.add_argument("--L", type=int, default=120, help="only to place the origin grid as run_pilot does")
     p.add_argument("--har-window", type=int, default=630)
-    p.add_argument("--refit", default="fixed,monthly", help="comma list: fixed, monthly")
+    p.add_argument("--refit", default="fixed,monthly",
+                   help="comma list: fixed (once), monthly (every --refit-every days), origin (every origin)")
     p.add_argument("--refit-every", type=int, default=22, help="trading days between monthly refits")
     p.add_argument("--train-window", type=int, default=None, help="rolling window in days (default expanding)")
     p.add_argument("--targets", default="panel,decomp")
     p.add_argument("--market-model", default="har")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--stress-vix", type=float, default=30.0)
+    p.add_argument("--name", default="lgbm", help="method prefix, e.g. lgbm120 for a 120-day window run")
+    p.add_argument("--save-moments", action="store_true",
+                   help="save the Gaussian predictive mean/variance of the log target per row (moments_h{h}.csv)")
+    p.add_argument("--quantile", action="store_true",
+                   help="distribution baseline: LightGBM quantile regression instead of mean + Gaussian residual; "
+                        "saves the 49 midpoint quantiles of the log target per row (quantiles_h{h}.parquet)")
     p.add_argument("--out", default="results/lgbm")
     return p.parse_args()
 
@@ -80,7 +88,9 @@ def run(df: pd.DataFrame, args) -> pd.DataFrame:
     refits = [r for r in args.refit.split(",") if r]
     print(f"{len(origins)} origins, h={h}, targets={list(targets)}, refit={refits}", flush=True)
 
-    recs, t0 = [], time.time()
+    recs, mom, qrecs, t0 = [], [], [], time.time()
+    levels = midpoint_levels(49)
+    qcols = [f"q{k:02d}" for k in range(len(levels))]
     models: dict[tuple[str, str], tuple] = {}
     last_fit: dict[str, int] = {}
     n_fits = 0
@@ -90,31 +100,57 @@ def run(df: pd.DataFrame, args) -> pd.DataFrame:
         q = df.loc[df["tidx"] == t]
         mkt = {mm: market_forecast(df, t, h, args.har_window, model=mm) for mm in market_models}
         for refit in refits:
-            due = refit not in last_fit or (refit == "monthly" and t - last_fit[refit] >= args.refit_every)
+            due = (refit not in last_fit or refit == "origin"
+                   or (refit == "monthly" and t - last_fit[refit] >= args.refit_every))
             if due:
                 for tgt, (feats, ycol) in targets.items():
                     tr = training_rows(df, t, h, feats, ycol, args.train_window)
-                    models[(refit, tgt)] = fit_lgbm(tr[feats].to_numpy(float), tr[ycol].to_numpy(float),
-                                                    tr["tidx"].to_numpy(), seed=args.seed)
+                    fit = fit_lgbm_quantiles if args.quantile else fit_lgbm
+                    models[(refit, tgt)] = fit(tr[feats].to_numpy(float), tr[ycol].to_numpy(float),
+                                               tr["tidx"].to_numpy(), seed=args.seed)
                     n_fits += 1
                 last_fit[refit] = t
             for tgt, (feats, ycol) in targets.items():
                 qq = q.dropna(subset=feats)
                 if not len(qq):
                     continue
-                model, s2 = models[(refit, tgt)]
-                mu = model.predict(qq[feats].to_numpy(float))
                 base = qq[["asset", "tidx"]]
+                if args.quantile:  # level factor E[exp(target)] from the quantile points
+                    Q = models[(refit, tgt)].predict(qq[feats].to_numpy(float), levels)
+                    lvl = np.exp(Q).mean(axis=1)
+                    qdf = pd.DataFrame(Q.astype(np.float32), columns=qcols)
+                else:
+                    model, s2 = models[(refit, tgt)]
+                    mu = model.predict(qq[feats].to_numpy(float))
+                    lvl = np.exp(mu + s2 / 2)
                 if tgt == "panel":
-                    recs.append(base.assign(forecast=np.exp(mu + s2 / 2), method=f"lgbm_panel_{refit}"))
+                    m = f"{args.name}_panel_{refit}"
+                    recs.append(base.assign(forecast=lvl, method=m))
+                    if args.quantile:
+                        qrecs.append(pd.concat([base.reset_index(drop=True), qdf], axis=1)
+                                     .assign(method=m, target="y", M_hat=np.nan, s2m=np.nan))
+                    elif args.save_moments:
+                        mom.append(base.assign(method=m, target="y", mu=mu, s2=s2, M_hat=np.nan, s2m=np.nan))
                 else:
                     for mm, (M_hat, s2m) in mkt.items():
                         if np.isfinite(M_hat):
-                            recs.append(base.assign(forecast=np.exp(M_hat + s2m / 2) * np.exp(mu + s2 / 2),
-                                                    method=f"lgbm_decomp_{refit}{MARKET_SUFFIX[mm]}"))
+                            m = f"{args.name}_decomp_{refit}{MARKET_SUFFIX[mm]}"
+                            recs.append(base.assign(forecast=np.exp(M_hat + s2m / 2) * lvl, method=m))
+                            if args.quantile:
+                                qrecs.append(pd.concat([base.reset_index(drop=True), qdf], axis=1)
+                                             .assign(method=m, target="U", M_hat=M_hat, s2m=s2m))
+                            elif args.save_moments:
+                                mom.append(base.assign(method=m, target="U", mu=mu, s2=s2, M_hat=M_hat, s2m=s2m))
         if (k + 1) % 50 == 0 or k + 1 == len(origins):
             print(f"  {k + 1}/{len(origins)} origins | {n_fits} fits | {(time.time() - t0) / 60:.1f} min", flush=True)
 
+    out = Path(args.out)
+    if mom or qrecs:
+        out.mkdir(parents=True, exist_ok=True)
+    if mom:
+        pd.concat(mom, ignore_index=True).to_csv(out / f"moments_h{h}.csv", index=False)
+    if qrecs:
+        pd.concat(qrecs, ignore_index=True).to_parquet(out / f"quantiles_h{h}.parquet", index=False)
     fc = pd.concat([r for r in recs if len(r)], ignore_index=True)
     truth = df[["asset", "tidx", "date", f"rv_fwd_{h}"] + ([VIX_FEATURE] if VIX_FEATURE in df else [])]
     fc = fc.merge(truth, on=["asset", "tidx"], how="left").rename(columns={f"rv_fwd_{h}": "realized"})

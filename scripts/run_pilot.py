@@ -70,6 +70,10 @@ def parse_args():
     p.add_argument("--n-estimators", type=int, default=None,
                    help="TFM ensemble size (library default if omitted; smaller = faster)")
     p.add_argument("--checkpoint-every", type=int, default=10, help="write partial forecasts every N origins")
+    p.add_argument("--save-quantiles", action="store_true",
+                   help="also save the K predictive quantiles of the log target per row "
+                        "(quantiles_h{h}.parquet; for decomp with the market mean/variance) "
+                        "for calibration / VaR evaluation")
     p.add_argument("--max-assets", type=int, default=None)
     p.add_argument("--stress-vix", type=float, default=30.0,
                    help="VIX level defining the stress slice (without VIX: top 10%% of market RV days)")
@@ -126,6 +130,20 @@ def run(df: pd.DataFrame, args) -> pd.DataFrame:
     out.mkdir(parents=True, exist_ok=True)
 
     recs: list[pd.DataFrame] = []
+    qrecs: list[pd.DataFrame] = []
+    qcols = [f"q{k:02d}" for k in range(len(levels))]
+
+    def keep_q(keys: pd.DataFrame, Q: np.ndarray, method: str, target: str, M_hat=np.nan, s2m=np.nan) -> None:
+        """Quantiles of the log target (y, or U for decomp) for the rows in `keys`."""
+        if args.save_quantiles:
+            qrecs.append(pd.concat([keys[["asset", "tidx"]].reset_index(drop=True),
+                                    pd.DataFrame(np.asarray(Q, dtype=np.float32), columns=qcols)], axis=1)
+                         .assign(method=method, target=target, M_hat=M_hat, s2m=s2m))
+
+    def write_q(name: str) -> None:
+        if args.save_quantiles and qrecs:
+            pd.concat(qrecs, ignore_index=True).to_parquet(out / name, index=False)
+
     t0 = time.time()
     for k, t in enumerate(origins):
         recs.append(har_forecast(df, t, h, args.har_window).assign(method="har_asset"))
@@ -141,6 +159,7 @@ def run(df: pd.DataFrame, args) -> pd.DataFrame:
                             continue
                         Q = predict_quantiles(model, ctx.X_ctx, ctx.y_ctx, ctx.X_q, levels)
                         rows.append({"asset": a, "tidx": t, "forecast": float(expected_exp(Q)[0])})
+                        keep_q(pd.DataFrame({"asset": [a], "tidx": [t]}), Q[:1], method, "y")
                     recs.append(pd.DataFrame(rows).assign(method=method))
                     continue
                 spec = ContextSpec(mode, h, L=args.L)
@@ -157,9 +176,11 @@ def run(df: pd.DataFrame, args) -> pd.DataFrame:
                         f = np.exp(M_hat + s2 / 2) * eU
                         recs.append(ctx.q_rows[["asset", "tidx"]].assign(
                             forecast=f, method=method + MARKET_SUFFIX[mm]))
+                        keep_q(ctx.q_rows, Q, method + MARKET_SUFFIX[mm], "U", M_hat, s2)
                     continue
                 f = expected_exp(Q)
                 recs.append(ctx.q_rows[["asset", "tidx"]].assign(forecast=f, method=method))
+                keep_q(ctx.q_rows, Q, method, "y")
         el = time.time() - t0
         eta = el / (k + 1) * (len(origins) - k - 1)
         print(f"  {k + 1}/{len(origins)} origins | {el / 60:.1f} min elapsed | "
@@ -167,7 +188,9 @@ def run(df: pd.DataFrame, args) -> pd.DataFrame:
         if (k + 1) % args.checkpoint_every == 0:
             pd.concat([r for r in recs if len(r)], ignore_index=True).to_csv(
                 out / f"forecasts_h{h}.partial.csv", index=False)
+            write_q(f"quantiles_h{h}.partial.parquet")
 
+    write_q(f"quantiles_h{h}.parquet")
     fc = pd.concat([r for r in recs if len(r)], ignore_index=True)
     truth = df[["asset", "tidx", "date", f"rv_fwd_{h}"] + ([VIX_FEATURE] if VIX_FEATURE in df else [])]
     fc = fc.merge(truth, on=["asset", "tidx"], how="left").rename(columns={f"rv_fwd_{h}": "realized"})
