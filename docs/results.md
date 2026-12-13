@@ -1,274 +1,319 @@
-# 결과 정리 (2026-12-09 기준, h=5 TabPFN·분포 평가·분위수 LightGBM 반영)
+# Results (as of 2026-12-09, including the 250-day TabPFN context)
 
-주식 40종목(VOLARE 5분 RV, 2015-01 ~ 2026-10) + VIX, 5거래일 간격 예측 시점.
-모든 수치는 **종목별 Log-HAR 대비 QLIKE 손실비**(1보다 작으면 HAR보다 좋음)이며, 비교하는 방법들이 모두 예측한 (종목, 날짜) 행만 사용한다.
-p값은 날짜별 평균 손실차에 대한 Diebold–Mariano 검정이다. "스트레스"는 VIX>30인 날만 모은 값으로, 31일(h=1) / 28일(h=5) / 33일(h=22)뿐이라 참고용이다.
+40 stocks (VOLARE 5-minute RV, 2015-01 to 2026-10) + VIX, forecast origins every 5 trading days.
+All numbers are **QLIKE loss ratios against per-asset Log-HAR** (below 1 means better than HAR), computed only on the (asset, date) rows that every compared method forecast.
+p-values come from Diebold–Mariano tests on the per-date mean loss difference. "Stress" collects only days with VIX>30; there are just 31 (h=1) / 28 (h=5) / 33 (h=22) such days, so treat it as indicative.
 
-재현:
-- 예측 실행: `scripts/run_pilot.py`, `scripts/run_lgbm.py`
-- 표: `docs/tables/`
-- 그림: `scripts/make_figures.py` → `docs/figures/`
-
----
-
-## 1. 한 줄 요약
-
-> **단면 변동성 예측에서 성능을 가르는 것은 행 배치(decomp: 시장 수준 + 종목 상대값 분리)였다. 같은 데이터(최근 120일)를 주면 TabPFN은 LightGBM 이상이다(h=1에서 1.2% 우위, h=5에서 동률). 그러나 LightGBM에 전체 이력을 주면 h=5에서 TabPFN을 2.7% 앞선다. 즉 TFM의 장점은 "짧은 문맥에서의 데이터 효율"이고, 긴 이력의 정보는 현재 문맥 길이로는 담지 못한다. 예측분포도 같은 패턴이다. 같은 데이터에서는 TabPFN이 분위수 LightGBM 이상이고, 전체 이력 분위수 LightGBM과는 h=1에서 같다.**
-
-발표에서 주장할 수 있는 것과 없는 것은 이렇다(h=5 결과 반영, 2026-12-08 밤).
-
-**주장할 수 있는 것**
-- decomp 배치가 panel 배치보다 낫다. 예측 기간이 길수록 차이가 커진다(h=22에서 OLS 0.66배, 40/40종목).
-- **같은 120일 데이터에서 TabPFN ≥ LightGBM:** h=1에서 0.988 (p=0.016), h=5에서 0.996 (p=0.62, 동률).
-- TabPFN은 학습·튜닝 없이, 120일 문맥만으로 h=1에서 전체 이력으로 학습한 LightGBM과 같은 수준이다(0.999, p=0.80).
-- **예측분포:** TabPFN은 학습 없이 꼬리까지 잘 맞는 분포를 낸다(h=1 99% 초과율 1.5%, 목표 1%).
-  - "평균+정규" 모형들(2.4~2.6%)보다 확실히 낫다.
-  - 같은 120일 데이터로 학습한 분위수 LightGBM보다도 낫다(CRPS 1.0%, p<0.001).
-  - 전체 이력 분위수 LightGBM과는 h=1에서 같다(1.000, p=0.71).
-- h=1 재실행은 기존 평균 예측을 그대로 재현했다(74,400행, 최대 상대오차 9×10⁻⁷).
-
-**주장할 수 없는 것**
-- "TFM이 기존 ML보다 낫다(조건 없이)": h=5에서 전체 이력 LightGBM이 TabPFN보다 2.7% 낫다(p<0.001, 34/40종목). 분위수 LightGBM은 CRPS도 1.1% 낫다.
-- "분포 예측은 TFM만의 강점": 분위수 LightGBM에 전체 이력을 주면 h=1에서 TabPFN과 같다. TFM만의 강점은 분포 그 자체가 아니라 "짧은 문맥에서 바로" 분포를 낸다는 점이다.
-- "TFM이 가장 강한 선형 모형을 확실히 이긴다": OLS ts 대비 h=1 0.981 (p=0.044), h=5 1.011 (p=0.51).
-- 재학습 주기가 중요하다(H4): 고정 LightGBM과 월별 LightGBM이 같다. 중요한 것은 학습에 쓰는 이력의 길이다.
+Reproduction:
+- Forecast runs: `scripts/run_pilot.py`, `scripts/run_lgbm.py`
+- Tables: `docs/tables/`
+- Figures: `scripts/make_figures.py` → `docs/figures/`
+- Paper figures and draft: `scripts/make_paper_figures.py` → `paper/`
 
 ---
 
-## 2. 무엇을 비교했나
+## 1. One-line summary
 
-| 이름 | 내용 |
+> **What decides performance in cross-sectional volatility forecasting is the row layout (decomp: separating the market level from each asset's relative level). Given the same amount of data, TabPFN matches or beats OLS, LightGBM and quantile LightGBM without any training or tuning (for both mean and distributional forecasts). TabPFN also reaches full-history models with short data: 120 days are enough at h=1 and 250 days at h=5 (h=5, L=250: 1.004 vs full-history LightGBM, p=0.42). LightGBM given the same 250 days still trails by 1.6%. In short, the strength of the TFM is "data efficiency".**
+
+What the presentation can and cannot claim (2026-12-09, including L=250):
+
+**Can claim**
+- The decomp layout is better than the panel layout, and the gap grows with the horizon (OLS 0.66× at h=22, 40/40 assets).
+- **TabPFN ≥ LightGBM on the same data:** 0.988 at h=1 with 120 days (p=0.016), 0.996 at h=5 with 120 days (p=0.62), 0.989 at h=5 with 250 days (p=0.083; 0.989 vs quantile LightGBM, p=0.012).
+- **With a longer context TabPFN catches up with full-history models:** at h=5, L=250 is 2.3% better than L=120 (0.977, p<0.001, 39/40 assets, in both halves). It ties full-history LightGBM (1.004, p=0.42). Its distribution (CRPS) also ties full-history quantile LightGBM (1.001, p=0.31).
+- With no training or tuning and only a 120-day context, TabPFN matches LightGBM trained on the full history at h=1 (0.999, p=0.80).
+- **Predictive distributions:** TabPFN produces distributions that are well calibrated into the tail without training (h=1 99% exceedance 1.5%, target 1%).
+  - Clearly better than the "mean + Gaussian" models (2.4–2.6%).
+  - Better than quantile LightGBM trained on the same 120 days (CRPS 1.0%, p<0.001).
+  - Ties full-history quantile LightGBM at h=1 (1.000, p=0.71).
+- The h=1 rerun reproduced the earlier mean forecasts exactly (74,400 rows, maximum relative error 9×10⁻⁷).
+
+**Cannot claim**
+- "TFMs beat existing ML (unconditionally)": at best TabPFN ties full-history LightGBM. With a short context (h=5, L=120) it is 2.7% behind.
+- "Distributional forecasting is a TFM-only strength": quantile LightGBM with the full history ties TabPFN at h=1. The TFM-specific strength is not the distribution itself but producing it "straight from a short context".
+- "The TFM clearly beats the strongest linear model": vs OLS ts 0.981 at h=1 (p=0.044) and 1.011 at h=5 (p=0.51).
+- Refit frequency matters (H4): fixed and monthly LightGBM are the same. What matters is the length of history used for training.
+
+---
+
+## 2. What was compared
+
+| Name | Description |
 |---|---|
-| 종목별 HAR (기준 = 1) | 종목마다 Log-HAR, 630일 rolling, 매 시점 재추정 |
-| pooled HAR | 모든 종목을 한 회귀에 넣은 Log-HAR |
-| OLS ts | 종목별 회귀, 특징 = HAR 3개 + 하락 반분산 + VIX. 가장 강한 선형 기준 |
-| OLS / TabPFN `panel` | 최근 120일 × 40종목 행을 문맥으로, 특징 = 종목 HAR + 시장 평균 + VIX |
-| OLS / TabPFN `decomp` | 상대값 U를 문맥으로 예측하고, 시장 수준 M은 시장 HAR(또는 + VIX: `_mvix`)로 예측 |
-| LightGBM `panel` / `decomp` | 같은 특징·타깃을 **긴 이력 전체로 학습**. 고정 = 첫 시점에 한 번 학습 / 월별 = 22거래일마다 확장 구간 재학습 |
-| LightGBM 분위수 (`lgbmq`, `lgbmq120`) | decomp의 U를 11개 분위수(1~99%)로 직접 학습. 전체 이력·월별 재학습, 또는 최근 120일·매 시점 재학습 |
+| Per-asset HAR (reference = 1) | Log-HAR per asset, 630-day rolling window, re-estimated at every origin |
+| pooled HAR | Log-HAR with all assets in one regression |
+| OLS ts | Per-asset regression, features = 3 HAR terms + downside semivariance + VIX. Strongest linear benchmark |
+| OLS / TabPFN `panel` | Context = last 120 days × 40 assets; features = asset HAR + market means + VIX |
+| OLS / TabPFN `decomp` | Predict the relative level U from the context; market level M from a market HAR (or + VIX: `_mvix`) |
+| LightGBM `panel` / `decomp` | Same features and targets, **trained on the whole long history**. Fixed = trained once at the first origin / monthly = expanding-window refit every 22 trading days |
+| Quantile LightGBM (`lgbmq`, `lgbmq120`) | Learns 11 quantiles (1–99%) of the decomp U directly. Full history with monthly refits, or last 120 days refit at every origin |
 
-- TabPFN 설정: v2.5, 앙상블 4, 문맥 L=120일, h=1·5 실행.
-- `lgbm120`: LightGBM에 TabPFN과 같은 최근 120일만 주고 매 시점 다시 학습한 대조군.
-- LightGBM 설정(제 선택, 튜닝 없음): 학습률 0.03, 잎 15개, 최소 잎 표본 100, 행·열 샘플링 0.8. 최근 10% 날짜로 조기 종료한 뒤 전체로 재학습했다.
-- 수준 예측은 exp(μ + s²/2)이고, s²는 검증 구간 잔차분산이다.
+- TabPFN settings: `tabpfn` 10.3.0 with its default regression checkpoint (TabPFN-3.5 according to the package default; an earlier version of this note said v2.5 — confirm from the cached checkpoint name), ensemble of 4, context L=120 days, run at h=1 and 5.
+- `lgbm120`: control group in which LightGBM gets only the same last 120 days as TabPFN and is refit at every origin.
+- LightGBM settings (our choice, no tuning): learning rate 0.03, 15 leaves, minimum 100 samples per leaf, row and column subsampling 0.8. Early stopping on the last 10% of dates, then a refit on all rows.
+- The level forecast is exp(μ + s²/2), where s² is the residual variance on the validation window.
 
 ---
 
-## 3. 가설별 판정
+## 3. Verdict by hypothesis
 
-### 주 검정 (사전 고정): TabPFN decomp vs OLS decomp → **성립, 단 TFM 고유의 효과는 아님**
+### Primary test (pre-specified): TabPFN decomp vs OLS decomp → **supported, but not a TFM-specific effect**
 
-| h=1 비교 | 손실비 | p | 종목 승 | 전반 / 후반 |
+| h=1 comparison | Loss ratio | p | Asset wins | First / second half |
 |---|---|---|---|---|
 | TabPFN decomp ÷ OLS decomp | 0.988 | <0.001 | 33/40 | 0.992 (p=0.037) / 0.984 (p<0.001) |
 | LightGBM decomp ÷ OLS decomp | 0.989 | <0.001 | 30/40 | 0.993 (p=0.040) / 0.985 (p<0.001) |
 | **TabPFN decomp ÷ LightGBM decomp** | **0.999** | **0.80** | 18/40 | 1.000 / 0.999 |
 | TabPFN decomp+VIX ÷ LightGBM decomp+VIX | 0.998 | 0.53 | 20/40 | |
 
-전반/후반의 경계는 2022-03-16이다.
+The two halves are split at 2022-03-16.
 
-**해석:** decomp 안에서 OLS를 이기는 것은 "비선형 학습기"의 효과다. TabPFN과 LightGBM은 구분되지 않는다.
+**Interpretation:** beating OLS inside decomp is an effect of "nonlinear learners". TabPFN and LightGBM cannot be told apart.
 
-LightGBM은 더 긴 예측 기간에서도 OLS를 이긴다.
+LightGBM also beats OLS at longer horizons.
 - h=5: 0.975 (p<0.001, 33/40)
 - h=22: 0.979 (p=0.003, 30/40)
 
-### h=5에서 TabPFN이 밀린 이유: 학습 데이터 양
+### Why TabPFN fell behind at h=5: the amount of training data
 
-h=5 TabPFN `decomp`는 HAR 대비 0.980으로, OLS `decomp`(0.979)와 같고 LightGBM(0.954)보다 나쁘다.
+At h=5, TabPFN `decomp` is 0.980 against HAR: the same as OLS `decomp` (0.979) and worse than LightGBM (0.954).
 
-원인을 가르기 위해 LightGBM에도 TabPFN과 **똑같은 정보**를 주었다. 최근 120일 × 40종목만 쓰고, 매 시점 다시 학습한다(`lgbm120`). 결과는 다음과 같다.
+To separate the causes, we gave LightGBM **exactly the same information** as TabPFN: only the last 120 days × 40 assets, refit at every origin (`lgbm120`). The results:
 
-| 비교 (decomp) | h=1 | h=5 |
+| Comparison (decomp) | h=1 | h=5 |
 |---|---|---|
-| TabPFN ÷ LightGBM (같은 120일) | **0.988** (p=0.016, 25/40) | 0.996 (p=0.62) |
-| TabPFN ÷ LightGBM (전체 이력) | 0.999 (p=0.80) | **1.027** (p<0.001, 6/40) |
-| LightGBM 120일 ÷ LightGBM 전체 이력 | 1.011 (p=0.022) | **1.031** (p<0.001, 5/40) |
-| TabPFN ÷ OLS (같은 120일) | 0.988 (p<0.001) | 1.002 (p=0.79) |
+| TabPFN ÷ LightGBM (same 120 days) | **0.988** (p=0.016, 25/40) | 0.996 (p=0.62) |
+| TabPFN ÷ LightGBM (full history) | 0.999 (p=0.80) | **1.027** (p<0.001, 6/40) |
+| LightGBM 120 days ÷ LightGBM full history | 1.011 (p=0.022) | **1.031** (p<0.001, 5/40) |
+| TabPFN ÷ OLS (same 120 days) | 0.988 (p<0.001) | 1.002 (p=0.79) |
 
-**해석**
-- h=5에서 LightGBM이 앞선 것은 모형 차이가 아니라 **데이터 양 차이**다. LightGBM 자신도 120일로 줄이면 3.1% 나빠지고, 그러면 TabPFN과 같아진다.
-- h=5 목표(앞으로 5일 평균)는 120일 안에 서로 겹치지 않는 구간이 24개뿐이다. 그래서 짧은 문맥의 정보량이 h=1보다 크게 줄어든다.
-- 같은 데이터에서는 TabPFN이 LightGBM 이상이다. h=1에서 TabPFN은 120일만으로 전체 이력 LightGBM과 같은 성능을 낸다. 바로 TFM의 **데이터 효율**이다.
-- 따라서 다음 실험은 **TabPFN의 문맥을 늘리는 것**(L=250·500)이다. h=5에서 격차가 줄어드는지 확인한다.
+**Interpretation**
+- LightGBM's lead at h=5 is a **difference in the amount of data**, not in the model. LightGBM itself gets 3.1% worse when cut to 120 days, and then ties TabPFN.
+- The h=5 target (the mean over the next 5 days) has only 24 non-overlapping windows in 120 days, so a short context carries much less information than at h=1.
+- On the same data, TabPFN matches or beats LightGBM. At h=1, TabPFN with only 120 days performs as well as full-history LightGBM. This is the **data efficiency** of the TFM.
+- The next experiment is therefore **a longer TabPFN context** (L=250, 500), to check whether the gap at h=5 closes.
 
-### 예측분포 평가 → **같은 데이터에서는 TabPFN ≥ 분위수 LightGBM. 정규분포 기준보다 나은 이유의 대부분은 "분포 모양"이다**
+### 250-day context (h=5) → **TabPFN catches up with full-history models; LightGBM does not with 250 days**
 
-**방법.** 각 모형의 예측분포를 로그 변동성 Y = M + U로 같은 방식으로 표현했다.
-- M: 시장 모형의 정규분포(시장 HAR)
-- U: 49개 분위수 점으로 표현한다.
-  - TabPFN: 자기가 낸 분위수
-  - LightGBM 분위수 회귀(`lgbmq`): 11개 수준(1%~99%)을 직접 학습하고 49개로 보간
-  - "평균+정규" 모형(LightGBM, OLS): 정규분포(평균, 잔차분산)에서 뽑은 점
+If the h=5 gap was caused by the amount of data, a longer context should close it. To check this we reran TabPFN with L=250 (250 days × 40 assets ≈ 10,000 rows) (Mac, 463 origins, about 12 hours). The same 250-day controls (OLS, LightGBM mean and quantile versions, refit at every origin) were also produced.
 
-**지표**
-- 구간 포함률
-- 상단 초과율: 변동성 VaR에 해당
-- CRPS: 분포 전체의 점수, 낮을수록 좋음
-- PIT: 실현값이 예측분포에서 차지하는 분위
+**Mean forecasts (QLIKE), 18,520 rows** (in parentheses: p-value and number of assets where the first model wins)
 
-**h=1** (18,600행, 465개 시점)
+| Comparison | Loss ratio | Interpretation |
+|---|---|---|
+| TabPFN 250 ÷ TabPFN 120 | **0.977** (p<0.001, 39/40) | a longer context clearly helps; 0.978 / 0.976 in the two halves |
+| TabPFN 250 ÷ LightGBM full history | 1.004 (p=0.42) | **tie**; the h=5 gap (1.027) is gone |
+| TabPFN 250 ÷ quantile LightGBM full history | 1.000 (p=0.99) | tie |
+| TabPFN 250 ÷ LightGBM 250 days | 0.989 (p=0.083, 26/40) | on the same data TabPFN is better |
+| TabPFN 250 ÷ quantile LightGBM 250 days | 0.989 (p=0.012, 29/40) | on the same data TabPFN is better |
+| TabPFN 250 ÷ OLS 250 days | 0.982 (p=0.013, 32/40) | |
+| LightGBM 250 days ÷ LightGBM full history | 1.016 (p=0.003, 7/40) | 250 days are still not enough for LightGBM |
 
-| 방법 | 80% 포함 | 90% 포함 | 99% 상단 초과 (목표 1%) | VIX>30일 때 99% 초과 | CRPS ÷ TabPFN |
+Against HAR: TabPFN 250 0.958, full-history LightGBM 0.954, full-history quantile LightGBM 0.958, TabPFN 120 0.980.
+
+**Distributional forecasts (CRPS), h=5**
+
+| Method | CRPS ÷ TabPFN 250 | 80% coverage | 99% upper exceedance (target 1%) | 99% exceedance with VIX>30 |
+|---|---|---|---|---|
+| Quantile LightGBM, full history | 0.999 (p=0.31) | 82.1% | 2.1% | 3.6% |
+| **TabPFN 250** | 1 | 80.9% | 2.3% | 3.8% |
+| LightGBM mean+Gaussian, full history | 1.002 (p=0.18) | 83.4% | 2.9% | 4.5% |
+| Quantile LightGBM, 250 days | 1.007 (p<0.001) | 81.5% | 2.4% | 4.0% |
+| TabPFN 120 | 1.009 (p<0.001) | 80.4% | 2.6% | 3.8% |
+| LightGBM mean+Gaussian, 250 days | 1.013 (p<0.001) | 82.7% | 3.0% | 4.5% |
+| OLS 250 days | 1.018 (p<0.001) | 83.5% | 2.9% | 4.2% |
+
+**Interpretation (Figure 11)**
+- At every data length, TabPFN sits below (is better than) the other models of the same length.
+- TabPFN already reaches the full-history level at 250 days. LightGBM stays 1.5–1.6% above it at 250 days.
+- So TabPFN needs far less data to match a full-history model. This is the **data efficiency** of a pretrained TFM.
+- Cost: TabPFN 250 takes about 95 s per origin (MPS, ensemble of 4), about 3× L=120 (32 s). Full-history LightGBM with monthly refits takes under 1 s per origin.
+
+### Predictive distributions → **on the same data TabPFN ≥ quantile LightGBM; most of the advantage over Gaussian baselines is "distribution shape"**
+
+**Method.** Each model's predictive distribution of log volatility Y = M + U is represented in the same way.
+- M: the market model's Gaussian distribution (market HAR)
+- U: represented by 49 quantile points.
+  - TabPFN: its own quantiles
+  - LightGBM quantile regression (`lgbmq`): learns 11 levels (1%–99%) directly, interpolated to 49
+  - "Mean + Gaussian" models (LightGBM, OLS): points taken from a Gaussian (mean, residual variance)
+
+**Metrics**
+- Interval coverage
+- Upper exceedance rate: corresponds to a volatility VaR
+- CRPS: score of the whole distribution, lower is better
+- PIT: the quantile of the realized value within the predictive distribution
+
+**h=1** (18,600 rows, 465 origins)
+
+| Method | 80% coverage | 90% coverage | 99% upper exceedance (target 1%) | 99% exceedance with VIX>30 | CRPS ÷ TabPFN |
 |---|---|---|---|---|---|
-| **TabPFN (120일 문맥)** | 80.6% | 90.1% | 1.5% | 3.5% | 1 |
-| LightGBM 분위수 (전체 이력) | 81.2% | 90.3% | 1.6% | 3.4% | 1.000 (p=0.71) |
-| LightGBM 분위수 (같은 120일) | 80.7% | 89.8% | 1.9% | 4.1% | **1.010 (p<0.001)** |
-| LightGBM 평균+정규 (전체 이력) | 83.3% | 91.2% | 2.4% | 6.0% | 1.005 (p=0.002) |
-| OLS 평균+정규 (같은 120일) | 83.2% | 91.1% | 2.4% | 6.0% | 1.014 (p<0.001) |
-| LightGBM 평균+정규 (같은 120일) | 83.0% | 90.9% | 2.6% | 8.5% | 1.016 (p<0.001) |
+| **TabPFN (120-day context)** | 80.6% | 90.1% | 1.5% | 3.5% | 1 |
+| Quantile LightGBM (full history) | 81.2% | 90.3% | 1.6% | 3.4% | 1.000 (p=0.71) |
+| Quantile LightGBM (same 120 days) | 80.7% | 89.8% | 1.9% | 4.1% | **1.010 (p<0.001)** |
+| LightGBM mean+Gaussian (full history) | 83.3% | 91.2% | 2.4% | 6.0% | 1.005 (p=0.002) |
+| OLS mean+Gaussian (same 120 days) | 83.2% | 91.1% | 2.4% | 6.0% | 1.014 (p<0.001) |
+| LightGBM mean+Gaussian (same 120 days) | 83.0% | 90.9% | 2.6% | 8.5% | 1.016 (p<0.001) |
 
-시장 모형에 VIX를 넣으면 위기 구간의 99% 초과율이 TabPFN 2.2%, 분위수 LightGBM(전체 이력) 2.2%다.
+With VIX in the market model, the 99% exceedance rate in the crisis periods is 2.2% for TabPFN and 2.2% for quantile LightGBM (full history).
 
-**h=5** (18,520행, 463개 시점)
+**h=5** (18,520 rows, 463 origins)
 
-| 방법 | 80% 포함 | 99% 상단 초과 | CRPS ÷ TabPFN |
+| Method | 80% coverage | 99% upper exceedance | CRPS ÷ TabPFN |
 |---|---|---|---|
-| LightGBM 분위수 (전체 이력) | 82.1% | 2.1% | **0.989 (p<0.001)** |
-| LightGBM 평균+정규 (전체 이력) | 83.4% | 2.9% | 0.993 (p<0.001) |
-| **TabPFN (120일 문맥)** | 80.4% | 2.6% | 1 |
-| LightGBM 분위수 (같은 120일) | 81.4% | 2.5% | 1.003 (p=0.084) |
-| OLS 평균+정규 (같은 120일) | 83.2% | 2.9% | 1.010 (p<0.001) |
-| LightGBM 평균+정규 (같은 120일) | 82.2% | 3.1% | 1.012 (p<0.001) |
+| Quantile LightGBM (full history) | 82.1% | 2.1% | **0.989 (p<0.001)** |
+| LightGBM mean+Gaussian (full history) | 83.4% | 2.9% | 0.993 (p<0.001) |
+| **TabPFN (120-day context)** | 80.4% | 2.6% | 1 |
+| Quantile LightGBM (same 120 days) | 81.4% | 2.5% | 1.003 (p=0.084) |
+| OLS mean+Gaussian (same 120 days) | 83.2% | 2.9% | 1.010 (p<0.001) |
+| LightGBM mean+Gaussian (same 120 days) | 82.2% | 3.1% | 1.012 (p<0.001) |
 
-**해석**
-1. **"평균+정규" 기준에 대한 TabPFN의 우위는 주로 분포 모양에서 나온다.** 꼬리가 두꺼운 비대칭 분포를 표현할 수 있느냐의 차이다. 분포 모양을 직접 학습하는 분위수 LightGBM도 꼬리 보정이 비슷하게 좋아진다(99% 초과율 h=1에서 2.4% → 1.6%).
-2. **같은 데이터(120일)에서는 TabPFN ≥ 분위수 LightGBM이다.** h=1에서는 CRPS 1.0% 우위(p<0.001), 위기 구간 99% 초과율 3.5% vs 4.1%다. h=5에서는 동률이다(p=0.084).
-3. **전체 이력을 쓰는 분위수 LightGBM**은 h=1에서 TabPFN과 같고, h=5에서는 1.1% 앞선다. 평균 예측(QLIKE)에서 본 것과 같은 패턴이다.
-   - 분위수 LightGBM의 평균 예측: h=1 ÷ TabPFN 1.003 (p=0.40), h=5 0.977 (p<0.001)
-4. 정리하면 TabPFN의 장점은 **학습 없이 짧은 문맥만으로 분포 전체를, 그 데이터로 따로 학습한 전용 모형 이상으로 낸다는 것**이다. 긴 이력을 쓰는 전용 모형을 넘어서지는 못한다.
+**Interpretation**
+1. **TabPFN's advantage over the "mean + Gaussian" baselines comes mainly from distribution shape**, i.e. whether a heavy-tailed, asymmetric distribution can be represented. Quantile LightGBM, which learns the shape directly, gets a similar improvement in tail calibration (99% exceedance at h=1 from 2.4% → 1.6%).
+2. **On the same data (120 days), TabPFN ≥ quantile LightGBM.** At h=1 it has a 1.0% CRPS advantage (p<0.001) and a crisis-period 99% exceedance of 3.5% vs 4.1%. At h=5 they tie (p=0.084).
+3. **Quantile LightGBM with the full history** ties TabPFN at h=1 and is 1.1% ahead at h=5 — the same pattern as for mean forecasts (QLIKE).
+   - Mean forecast of quantile LightGBM: h=1 ÷ TabPFN 1.003 (p=0.40), h=5 0.977 (p<0.001)
+4. In short, TabPFN's advantage is that **without training and from a short context alone, it produces a whole distribution at least as good as a dedicated model trained on that same data**. It does not surpass a dedicated model that uses the long history.
 
-주의: 49개 분위수로 표현하면 바깥 1% 꼬리가 잘려 98% 포함률은 모든 모형에서 과소평가된다. 같은 방식으로 표현했으므로 모형 간 비교에는 문제없다.
+Caveat: with a 49-quantile representation the outer 1% tails are cut off, so 98% coverage is understated for every model. All models are represented the same way, so model comparisons are unaffected.
 
-### 보조 검정: 최선 TabPFN vs 가장 강한 선형 기준(OLS ts) → **약함**
+### Secondary test: best TabPFN vs the strongest linear benchmark (OLS ts) → **weak**
 
-| 비교 | h | 손실비 | p | 전반 / 후반 |
+| Comparison | h | Loss ratio | p | First / second half |
 |---|---|---|---|---|
 | TabPFN decomp+VIX ÷ OLS ts | 1 | 0.981 | 0.044 | 0.974 (p=0.076) / 0.989 (p=0.33) |
 | LightGBM decomp+VIX ÷ OLS ts | 1 | 0.983 | 0.075 | 0.975 / 0.992 |
 | LightGBM decomp+VIX ÷ OLS ts | 5 | 0.992 | 0.59 | |
 | LightGBM decomp+VIX ÷ OLS ts | 22 | 0.967 | 0.51 | |
 
-방향은 일관되게 1 아래지만 유의성은 경계선이다. TabPFN `ts`는 아직 실행하지 않았다.
+The direction is consistently below 1, but significance is borderline. TabPFN `ts` has not been run yet.
 
-### H1 pooling (`panel` > `ts`) → **기각**
+### H1 pooling (`panel` > `ts`) → **rejected**
 
-- OLS panel은 h=1에서 0.989로 OLS ts(0.970)보다 나쁘다.
-- h=5에서는 1.128(0/40종목), h=22에서는 1.440(1/40)으로 HAR보다도 크게 나빠진다.
-- TabPFN panel(0.995)과 LightGBM panel(0.999)도 이득이 없다.
+- OLS panel at h=1 is 0.989, worse than OLS ts (0.970).
+- At h=5 it is 1.128 (0/40 assets) and at h=22 1.440 (1/40), much worse even than HAR.
+- TabPFN panel (0.995) and LightGBM panel (0.999) gain nothing either.
 
-여러 종목을 그냥 한 문맥에 쌓으면, 종목 간 수준 차이를 학습기가 떠안게 된다.
+Simply stacking many assets in one context leaves the learner to deal with the level differences between assets.
 
-### 배치 효과 (`decomp` > `panel`) → **성립, 예측 기간이 길수록 강함**
+### Layout effect (`decomp` > `panel`) → **supported, stronger at longer horizons**
 
-| 비교 | h=1 | h=5 | h=22 |
+| Comparison | h=1 | h=5 | h=22 |
 |---|---|---|---|
 | OLS decomp ÷ OLS panel | 0.985 (p=0.31, 29/40) | 0.867 (p=0.008, 40/40) | 0.656 (p=0.001, 40/40) |
-| LightGBM decomp ÷ panel (월별) | 0.964 (p=0.017, 34/40) | 0.922 (p=0.001, 39/40) | 0.813 (p=0.049, 40/40) |
-| TabPFN decomp ÷ panel | 0.967 (p=0.099, 35/40) | 미실행 | 미실행 |
+| LightGBM decomp ÷ panel (monthly) | 0.964 (p=0.017, 34/40) | 0.922 (p=0.001, 39/40) | 0.813 (p=0.049, 40/40) |
+| TabPFN decomp ÷ panel | 0.967 (p=0.099, 35/40) | not run | not run |
 
-h=1의 decomp 이득은 표본 전반에 몰려 있다. 예를 들어 LightGBM은 전반 0.929, 후반 1.001이다.
+At h=1 the decomp gain is concentrated in the first half of the sample. For example, LightGBM is 0.929 in the first half and 1.001 in the second.
 
-### H3 스트레스(VIX>30)에서 decomp가 panel보다 덜 망가짐 → **TabPFN·LightGBM에서는 성립, OLS h=1에서는 아님**
+### H3 decomp degrades less than panel in stress (VIX>30) → **supported for TabPFN and LightGBM, not for OLS at h=1**
 
-h=1 스트레스 손실비:
+Stress loss ratios at h=1:
 
 | | panel | decomp |
 |---|---|---|
 | TabPFN | 0.934 | 0.790 (decomp÷panel 0.846) |
 | LightGBM | 0.949 | 0.792 (÷panel 0.835) |
-| OLS | 0.738 | 0.794 (OLS panel이 오히려 좋음) |
+| OLS | 0.738 | 0.794 (OLS panel is actually better) |
 
-- h=22에서는 OLS도 decomp가 압도적이다(decomp÷panel 0.394).
-- 날짜가 30일 안팎이라 방향만 본다.
+- At h=22, decomp dominates for OLS too (decomp÷panel 0.394).
+- With only about 30 days, look only at the direction.
 
-### H4 재추정 주기 ("매일 갱신 TFM ≥ 매일 HAR > 고정 LightGBM") → **기각**
+### H4 re-estimation frequency ("daily-updated TFM ≥ daily HAR > fixed LightGBM") → **rejected**
 
-- 고정 LightGBM decomp가 매일 재추정 HAR을 이긴다(0.966, p=0.044).
-- 고정 LightGBM decomp는 TabPFN과 비기다(0.996, p=0.44).
-- decomp에서 월별 재학습과 고정 학습은 차이가 없다.
+- Fixed LightGBM decomp beats the daily re-estimated HAR (0.966, p=0.044).
+- Fixed LightGBM decomp ties TabPFN (0.996, p=0.44).
+- In decomp, monthly refits and a single fit make no difference.
   - h=1: 0.997 (p=0.48)
   - h=5: 0.993
   - h=22: 0.993
-- panel에서만 월별 재학습이 약간 낫다(0.968, p=0.12).
+- Only in panel are monthly refits slightly better (0.968, p=0.12).
 
-결론적으로 "HAR을 이기기 어려운" 이유는 재추정 주기가 아니라, 수준이 바뀌는 구조(비정상성)를 배치로 처리했느냐에 있다. decomp는 그 비정상성을 시장 모형에 넘기므로, 상대값 모형은 오래된 학습 구간으로도 충분하다.
+In conclusion, the reason HAR is "hard to beat" is not the re-estimation frequency but whether the layout handles the level-shifting structure (non-stationarity). decomp hands that non-stationarity to the market model, so the relative-level model is fine even with an old training window.
 
-### VIX를 시장 모형에 넣기 (`_mvix`)
+### Adding VIX to the market model (`_mvix`)
 
-| h | 결과 |
+| h | Result |
 |---|---|
-| 1 | 평균 약 1% 이득, 유의하지 않음 (OLS 0.990, p=0.21 / LightGBM 0.991, p=0.28). 스트레스에서는 약 10% 이득 (0.90) |
-| 5 | 이득 없음 (LightGBM 1.009, p=0.43) |
-| 22 | 오히려 손해 (1.030, p=0.026) |
+| 1 | about 1% gain on average, not significant (OLS 0.990, p=0.21 / LightGBM 0.991, p=0.28). About 10% gain in stress (0.90) |
+| 5 | no gain (LightGBM 1.009, p=0.43) |
+| 22 | actually a loss (1.030, p=0.026) |
 
-VIX는 단기, 그리고 위기 국면용 정보라고 볼 수 있다.
+VIX can be seen as short-horizon, crisis-regime information.
 
-### H2(행 예산), H5(보지 않은 종목) → **미실행**
+### H2 (row budget), H5 (unseen assets) → **not run**
 
 ---
 
-## 4. 표
+## 4. Table
 
-TabPFN은 h=1·5만 있고, h=22는 OLS·HAR·LightGBM만 있다.
-p값은 HAC 시차를 실제 겹침에 맞춘 값(⌈h/5⌉−1)이다. 원래의 보수적인 시차 h−1로 계산한 값은 `docs/tables/dm_lag_check.csv`에 있다. 두 방식 모두 결론은 같다.
+TabPFN exists only at h=1 and 5; h=22 has only OLS, HAR and LightGBM.
+p-values use HAC lags matched to the actual overlap (⌈h/5⌉−1). Values with the original conservative h−1 lags are in `docs/tables/dm_lag_check.csv`. Both give the same conclusions.
 
-| 방법 | h=1 | h=5 | h=22 |
+| Method | h=1 | h=5 | h=22 |
 |---|---|---|---|
 | TabPFN decomp+VIX | **0.952** (p=0.013) | 0.988 (p=0.72) | – |
-| LightGBM decomp+VIX (월별) | 0.954 (p=0.016) | 0.963 (p=0.24) | 0.951 (p=0.51) |
+| LightGBM decomp+VIX (monthly) | 0.954 (p=0.016) | 0.963 (p=0.24) | 0.951 (p=0.51) |
 | TabPFN decomp | 0.962 (p=0.021) | 0.980 (p=0.47) | – |
-| LightGBM decomp (120일, 매 시점) | 0.973 (p=0.10) | 0.984 (p=0.53) | – |
-| LightGBM decomp (월별) | 0.963 (p=0.021) | **0.954** (p=0.085) | **0.924** (p=0.30) |
-| LightGBM decomp (고정) | 0.966 (p=0.044) | 0.961 (p=0.17) | 0.931 (p=0.40) |
+| LightGBM decomp (120 days, every origin) | 0.973 (p=0.10) | 0.984 (p=0.53) | – |
+| LightGBM decomp (monthly) | 0.963 (p=0.021) | **0.954** (p=0.085) | **0.924** (p=0.30) |
+| LightGBM decomp (fixed) | 0.966 (p=0.044) | 0.961 (p=0.17) | 0.931 (p=0.40) |
 | OLS decomp+VIX | 0.964 (p=0.055) | 0.985 (p=0.61) | 0.969 (p=0.68) |
 | OLS ts | 0.970 (p=0.051) | 0.970 (p=0.19) | 0.984 (p=0.63) |
 | OLS decomp | 0.974 (p=0.10) | 0.979 (p=0.39) | 0.944 (p=0.46) |
 | pooled HAR | 1.000 | 0.998 | 0.950 (p=0.57) |
 | OLS panel | 0.989 | 1.128 (p=0.038) | 1.440 (p=0.001) |
 | TabPFN panel | 0.995 | – | – |
-| LightGBM panel (월별) | 0.999 | 1.035 | 1.136 (p=0.008) |
+| LightGBM panel (monthly) | 0.999 | 1.035 | 1.136 (p=0.008) |
 
-이 표에서 두 가지를 기억해 두면 좋다.
-- h=5·22에서는 어떤 방법도 HAR 대비 유의하지 않다. 예측 시점이 약 460개이고 손실이 두꺼운 꼬리를 가져서 검정력이 부족하다.
-- 같은 배치 안의 학습기 비교(위 3절)가 더 민감한 검정이다.
+Two things to keep in mind about this table:
+- At h=5 and 22 no method is significant against HAR. With about 460 origins and heavy-tailed losses, power is low.
+- Learner comparisons within the same layout (Section 3 above) are the more sensitive tests.
 
-전체 수치(종목 승, 전·후반, 스트레스 포함)는 다음 파일에 있다.
+Full numbers (asset wins, halves, stress) are in:
 - `docs/tables/vs_har_asset.csv`
 - `docs/tables/head_to_head.csv`
 
 ---
 
-## 5. 그림
+## 5. Figures
 
-- 그림 3, 4: h=1, 배치 효과와 주 결과 (TabPFN·OLS)
-- 그림 5, 6: VIX 국면별 결과와 누적 이득
-- **그림 9** (`fig9_horizon_lgbm.png`)
-  - (a) 예측 기간별 손실비: decomp는 1 아래를 유지하고, panel은 h가 길어질수록 무너진다.
-  - (b) decomp 안의 직접 비교(h=1 ●, h=5 □): 같은 120일 데이터에서는 TabPFN ≥ LightGBM이고, 전체 이력 LightGBM은 h=5에서 앞선다. 이 차이는 LightGBM 자신의 120일 ÷ 전체 이력 차이와 같다.
-- **그림 10** (`fig10_distribution.png`): 예측분포
-  - (a) h=1 상단 꼬리 보정: TabPFN과 분위수 LightGBM(전체 이력)이 대각선에 가깝고, 평균+정규 모형은 꼬리가 얇다.
-  - (b) 99% 초과율, 전체 기간과 VIX>30
-  - (c) CRPS ÷ TabPFN, h=1·5
+- Figures 3, 4: h=1, layout effect and main result (TabPFN, OLS)
+- Figures 5, 6: results by VIX regime and cumulative gain
+- **Figure 9** (`fig9_horizon_lgbm.png`)
+  - (a) Loss ratio by horizon: decomp stays below 1, panel breaks down as h grows.
+  - (b) Head-to-head within decomp (h=1 ●, h=5 □): on the same 120 days TabPFN ≥ LightGBM, while full-history LightGBM leads at h=5. This gap equals LightGBM's own 120-day ÷ full-history gap.
+- **Figure 11** (`fig11_context_length.png`): h=5 performance by training (context) length (120 days / 250 days / full history)
+  - (a) Mean forecasts, relative to full-history LightGBM
+  - (b) Distributional forecasts, relative to full-history quantile LightGBM
+- **Figure 10** (`fig10_distribution.png`): predictive distributions
+  - (a) h=1 upper-tail calibration: TabPFN and quantile LightGBM (full history) are close to the diagonal; mean+Gaussian models have thin tails.
+  - (b) 99% exceedance rate, whole period and VIX>30
+  - (c) CRPS ÷ TabPFN, h=1 and 5
 
----
-
-## 6. 한계
-
-1. **표본 기간 의존.** HAR 대비 이득의 대부분은 2017-08 ~ 2022-03(코로나 포함)에 나온다. 2022-03 이후에는 TabPFN decomp가 0.986 (p=0.50)이다. 반면 같은 배치 안의 학습기 비교(TabPFN/LightGBM > OLS)는 두 구간 모두 유의하다.
-2. TabPFN은 한 가지 설정(앙상블 4, L=120, 시드 1개)만 돌렸다. 문맥 길이 L은 h=5 결과를 좌우하는 것으로 보이므로 L=250·500이 필요하다.
-3. LightGBM 하이퍼파라미터는 튜닝하지 않았다. 튜닝하면 LightGBM 쪽이 유리해질 가능성이 있다.
-4. 종목은 40개 대형주뿐이다. 코인 결과(그림 8)는 TabPFN 고유의 이득이 없고 pooling 이득만 있었다.
-5. 여러 비교를 했으므로 p≈0.04~0.1인 결과는 다중비교를 감안해 약하게 읽어야 한다. 사전 고정한 주 검정은 p<0.001이다.
-6. 스트레스 구간은 30일 안팎뿐이다.
+Print-sized English versions of these figures for the paper are in `paper/figures/` (`scripts/make_paper_figures.py`).
 
 ---
 
-## 7. 다음 단계 제안 (발표 이야기에 맞춰)
+## 6. Limitations
 
-1. ~~TabPFN decomp h=5~~ (완료, 2026-12-08): 같은 데이터면 TabPFN ≈ LightGBM, 전체 이력 LightGBM에는 열위.
-2. **TabPFN 문맥 길이 늘리기 (h=5, L=250·500)** (Mac): 긴 이력의 정보를 문맥에 담으면 전체 이력 LightGBM과의 격차가 줄어드는지 확인한다. 우선순위 1.
-3. ~~TabPFN decomp h=1을 분위수와 함께 재실행~~ (완료, 2026-12-09): 재현성을 확인했고, 분포 평가에서 TabPFN이 우위였다.
-3-1. ~~분포를 직접 학습하는 기준 추가~~ (완료, 2026-12-09): 분위수 LightGBM을 추가했다. 정규분포 기준 대비 우위의 대부분은 분포 모양 덕분이다. 같은 데이터에서는 여전히 TabPFN ≥ 분위수 LightGBM이다.
-4. TabICL decomp h=1: TFM 일반의 결과인지 확인한다.
-5. TabPFN ts는 우선순위를 낮춘다.
+1. **Dependence on the sample period.** Most of the gain against HAR comes from 2017-08 to 2022-03 (including COVID). After 2022-03, TabPFN decomp is 0.986 (p=0.50). In contrast, learner comparisons within the same layout (TabPFN/LightGBM > OLS) are significant in both periods.
+2. TabPFN was run only with an ensemble of 4 and one seed. Context length was examined only at h=5 with L=120 and 250. h=1 with L=250, and L=500, are not done yet.
+3. LightGBM hyperparameters were not tuned. Tuning would likely favour LightGBM.
+4. Only 40 large-cap stocks. The crypto results (Figure 8) showed no TabPFN-specific gain, only a pooling gain.
+5. Many comparisons were made, so results with p≈0.04–0.1 should be read weakly in light of multiple comparisons. The pre-specified primary test has p<0.001.
+6. Stress periods contain only about 30 days.
+
+---
+
+## 7. Suggested next steps (in line with the presentation story)
+
+1. ~~TabPFN decomp h=5~~ (done, 2026-12-08): on the same data TabPFN ≈ LightGBM; behind full-history LightGBM.
+2. ~~Longer TabPFN context (h=5, L=250)~~ (done, 2026-12-09): the gap is gone (1.004 vs full-history LightGBM). On the same 250 days TabPFN beats every control.
+2-1. (Optional) h=1 with L=250: check whether a longer context lets TabPFN surpass full-history models at h=1 too (Mac, about 12 hours).
+3. ~~Rerun TabPFN decomp h=1 with quantiles~~ (done, 2026-12-09): reproducibility confirmed; TabPFN ahead in the distributional evaluation.
+3-1. ~~Add a baseline that learns the distribution directly~~ (done, 2026-12-09): added quantile LightGBM. Most of the advantage over Gaussian baselines is due to distribution shape. On the same data TabPFN ≥ quantile LightGBM still holds.
+4. TabICL decomp h=1: check whether the result holds for TFMs in general.
+5. Lower the priority of TabPFN ts.
+6. ~~Paper draft~~ (done, 2026-12-11): ICAIF-style draft in `paper/`.

@@ -1,0 +1,19 @@
+HAR, pooled coefficients & 1.000 & .980 & 0.998 & .936 & 0.950 & .569 \\
+OLS \texttt{ts} (HAR+RS$^-$+VIX) & 0.970 & .051 & 0.970 & .186 & 0.984 & .629 \\
+\midrule
+\multicolumn{7}{l}{\textit{Panel layout}} \\
+OLS & 0.989 & .643 & 1.128 & .038 & 1.440 & $<$.001 \\
+LightGBM & 0.999 & .944 & 1.035 & .214 & 1.136 & .008 \\
+TabPFN ($L{=}120$) & 0.995 & .811 & -- &  & -- &  \\
+\midrule
+\multicolumn{7}{l}{\textit{Decomp layout, market HAR}} \\
+OLS & 0.974 & .103 & 0.979 & .390 & 0.944 & .457 \\
+LightGBM & \textbf{0.963} & .021 & 0.954 & .085 & 0.924 & .303 \\
+TabPFN ($L{=}120$) & \textbf{0.962} & .021 & 0.980 & .469 & -- &  \\
+TabPFN ($L{=}250$) & -- &  & 0.958 & .141 & -- &  \\
+\midrule
+\multicolumn{7}{l}{\textit{Decomp layout, market HAR + VIX}} \\
+OLS & 0.964 & .055 & 0.985 & .611 & 0.969 & .684 \\
+LightGBM & \textbf{0.954} & .016 & 0.963 & .238 & 0.951 & .514 \\
+TabPFN ($L{=}120$) & \textbf{0.952} & .013 & 0.988 & .717 & -- &  \\
+TabPFN ($L{=}250$) & -- &  & 0.968 & .337 & -- &  \\

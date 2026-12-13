@@ -1,0 +1,470 @@
+%%% -*-BibTeX-*-
+%%% Do NOT edit. File created by BibTeX with style
+%%% ACM-Reference-Format-Journals [18-Jan-2012].
+
+\begin{thebibliography}{30}
+
+%%% ====================================================================
+%%% NOTE TO THE USER: you can override these defaults by providing
+%%% customized versions of any of these macros before the \bibliography
+%%% command.  Each of them MUST provide its own final punctuation,
+%%% except for \shownote{}, \showDOI{}, and \showURL{}.  The latter two
+%%% do not use final punctuation, in order to avoid confusing it with
+%%% the Web address.
+%%%
+%%% To suppress output of a particular field, define its macro to expand
+%%% to an empty string, or better, \unskip, like this:
+%%%
+%%% \newcommand{\showDOI}[1]{\unskip}   % LaTeX syntax
+%%%
+%%% \def \showDOI #1{\unskip}           % plain TeX syntax
+%%%
+%%% ====================================================================
+
+\ifx \showCODEN    \undefined \def \showCODEN     #1{\unskip}     \fi
+\ifx \showDOI      \undefined \def \showDOI       #1{#1}\fi
+\ifx \showISBNx    \undefined \def \showISBNx     #1{\unskip}     \fi
+\ifx \showISBNxiii \undefined \def \showISBNxiii  #1{\unskip}     \fi
+\ifx \showISSN     \undefined \def \showISSN      #1{\unskip}     \fi
+\ifx \showLCCN     \undefined \def \showLCCN      #1{\unskip}     \fi
+\ifx \shownote     \undefined \def \shownote      #1{#1}          \fi
+\ifx \showarticletitle \undefined \def \showarticletitle #1{#1}   \fi
+\ifx \showURL      \undefined \def \showURL       {\relax}        \fi
+% The following commands are used for tagged output and should be
+% invisible to TeX
+\providecommand\bibfield[2]{#2}
+\providecommand\bibinfo[2]{#2}
+\providecommand\natexlab[1]{#1}
+\providecommand\showeprint[2][]{arXiv:#2}
+
+\bibitem[Andersen et~al\mbox{.}(2003)]%
+        {abdl2003}
+\bibfield{author}{\bibinfo{person}{Torben~G. Andersen}, \bibinfo{person}{Tim
+  Bollerslev}, \bibinfo{person}{Francis~X. Diebold}, {and}
+  \bibinfo{person}{Paul Labys}.} \bibinfo{year}{2003}\natexlab{}.
+\newblock \showarticletitle{{Modeling and Forecasting Realized Volatility}}.
+\newblock \bibinfo{journal}{\emph{Econometrica}} \bibinfo{volume}{71},
+  \bibinfo{number}{2} (\bibinfo{year}{2003}), \bibinfo{pages}{579--625}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1111/1468-0262.00418}
+\showDOI{\tempurl}
+
+
+\bibitem[Ansari et~al\mbox{.}(2025)]%
+        {ansari2025chronos2}
+\bibfield{author}{\bibinfo{person}{Abdul~Fatir Ansari},
+  \bibinfo{person}{Oleksandr Shchur}, \bibinfo{person}{Jaris K{\"u}ken},
+  \bibinfo{person}{Andreas Auer}, {et~al\mbox{.}}}
+  \bibinfo{year}{2025}\natexlab{}.
+\newblock \bibinfo{title}{{Chronos-2: From Univariate to Universal
+  Forecasting}}.
+\newblock \bibinfo{howpublished}{arXiv:2510.15821}.
+\newblock
+\showeprint[arxiv]{2510.15821}
+
+
+\bibitem[Ansari et~al\mbox{.}(2024)]%
+        {ansari2024chronos}
+\bibfield{author}{\bibinfo{person}{Abdul~Fatir Ansari},
+  \bibinfo{person}{Lorenzo Stella}, \bibinfo{person}{Caner Turkmen},
+  \bibinfo{person}{Xiyuan Zhang}, \bibinfo{person}{Pedro Mercado},
+  \bibinfo{person}{Huibin Shen}, \bibinfo{person}{Oleksandr Shchur},
+  \bibinfo{person}{Syama~Sundar Rangapuram}, \bibinfo{person}{Sebastian~Pineda
+  Arango}, \bibinfo{person}{Shubham Kapoor}, \bibinfo{person}{Jasper
+  Zschiegner}, \bibinfo{person}{Danielle~C. Maddix}, \bibinfo{person}{Hao
+  Wang}, \bibinfo{person}{Michael~W. Mahoney}, \bibinfo{person}{Kari Torkkola},
+  \bibinfo{person}{Andrew~Gordon Wilson}, \bibinfo{person}{Michael
+  Bohlke-Schneider}, {and} \bibinfo{person}{Yuyang Wang}.}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{Chronos: Learning the Language of Time Series}}.
+\newblock \bibinfo{journal}{\emph{Transactions on Machine Learning Research}}
+  (\bibinfo{year}{2024}).
+\newblock
+\showeprint[arxiv]{2403.07815}
+
+
+\bibitem[Barndorff-Nielsen(2004)]%
+        {bns2004}
+\bibfield{author}{\bibinfo{person}{O.~E. Barndorff-Nielsen}.}
+  \bibinfo{year}{2004}\natexlab{}.
+\newblock \showarticletitle{{Power and Bipower Variation with Stochastic
+  Volatility and Jumps}}.
+\newblock \bibinfo{journal}{\emph{Journal of Financial Econometrics}}
+  \bibinfo{volume}{2}, \bibinfo{number}{1} (\bibinfo{year}{2004}),
+  \bibinfo{pages}{1--37}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1093/jjfinec/nbh001}
+\showDOI{\tempurl}
+
+
+\bibitem[Bollerslev et~al\mbox{.}(2018)]%
+        {bollerslev2018}
+\bibfield{author}{\bibinfo{person}{Tim Bollerslev}, \bibinfo{person}{Benjamin
+  Hood}, \bibinfo{person}{John Huss}, {and} \bibinfo{person}{Lasse~Heje
+  Pedersen}.} \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{{Risk Everywhere: Modeling and Managing
+  Volatility}}.
+\newblock \bibinfo{journal}{\emph{The Review of Financial Studies}}
+  \bibinfo{volume}{31}, \bibinfo{number}{7} (\bibinfo{year}{2018}),
+  \bibinfo{pages}{2729--2773}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1093/rfs/hhy041}
+\showDOI{\tempurl}
+
+
+\bibitem[Bollerslev et~al\mbox{.}(2016)]%
+        {bpq2016}
+\bibfield{author}{\bibinfo{person}{Tim Bollerslev}, \bibinfo{person}{Andrew~J.
+  Patton}, {and} \bibinfo{person}{Rogier Quaedvlieg}.}
+  \bibinfo{year}{2016}\natexlab{}.
+\newblock \showarticletitle{{Exploiting the errors: A simple approach for
+  improved volatility forecasting}}.
+\newblock \bibinfo{journal}{\emph{Journal of Econometrics}}
+  \bibinfo{volume}{192}, \bibinfo{number}{1} (\bibinfo{year}{2016}),
+  \bibinfo{pages}{1--18}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1016/j.jeconom.2015.10.007}
+\showDOI{\tempurl}
+
+
+\bibitem[Brini(2026)]%
+        {brini2026tsfm}
+\bibfield{author}{\bibinfo{person}{Alessio Brini}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{Forecasting Realized Volatility with Time Series
+  Foundation Models: A Comparison with Econometric Benchmarks}}.
+\newblock \bibinfo{howpublished}{arXiv:2607.05291}.
+\newblock
+\showeprint[arxiv]{2607.05291}
+
+
+\bibitem[Busch et~al\mbox{.}(2011)]%
+        {busch2011}
+\bibfield{author}{\bibinfo{person}{Thomas Busch}, \bibinfo{person}{Bent~Jesper
+  Christensen}, {and} \bibinfo{person}{Morten Ørregaard Nielsen}.}
+  \bibinfo{year}{2011}\natexlab{}.
+\newblock \showarticletitle{{The role of implied volatility in forecasting
+  future realized volatility and jumps in foreign exchange, stock, and bond
+  markets}}.
+\newblock \bibinfo{journal}{\emph{Journal of Econometrics}}
+  \bibinfo{volume}{160}, \bibinfo{number}{1} (\bibinfo{year}{2011}),
+  \bibinfo{pages}{48--57}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1016/j.jeconom.2010.03.014}
+\showDOI{\tempurl}
+
+
+\bibitem[{Chicago Board Options Exchange}(2026)]%
+        {fred_vixcls}
+\bibfield{author}{\bibinfo{person}{{Chicago Board Options Exchange}}.}
+  \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{CBOE Volatility Index: VIX [VIXCLS]}}.
+\newblock \bibinfo{howpublished}{Retrieved from FRED, Federal Reserve Bank of
+  St. Louis}.
+\newblock
+\urldef\tempurl%
+\url{https://fred.stlouisfed.org/series/VIXCLS}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Christensen et~al\mbox{.}(2023)]%
+        {christensen2023}
+\bibfield{author}{\bibinfo{person}{Kim Christensen}, \bibinfo{person}{Mathias
+  Siggaard}, {and} \bibinfo{person}{Bezirgen Veliyev}.}
+  \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{{A Machine Learning Approach to Volatility
+  Forecasting}}.
+\newblock \bibinfo{journal}{\emph{Journal of Financial Econometrics}}
+  \bibinfo{volume}{21}, \bibinfo{number}{5} (\bibinfo{year}{2023}),
+  \bibinfo{pages}{1680--1727}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1093/jjfinec/nbac020}
+\showDOI{\tempurl}
+
+
+\bibitem[Cipollini et~al\mbox{.}(2026)]%
+        {cipollini2026volare}
+\bibfield{author}{\bibinfo{person}{Fabrizio Cipollini}, \bibinfo{person}{Giulia
+  Cruciani}, \bibinfo{person}{Giampiero~M. Gallo}, \bibinfo{person}{Alessandra
+  Insana}, \bibinfo{person}{Edoardo Otranto}, {and} \bibinfo{person}{Fabio
+  Spagnolo}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{VOLatility Archive for Realized Estimates
+  (VOLARE)}}.
+\newblock \bibinfo{howpublished}{arXiv:2602.19732}.
+\newblock
+\showeprint[arxiv]{2602.19732}
+
+
+\bibitem[Corsi(2009)]%
+        {corsi2009}
+\bibfield{author}{\bibinfo{person}{F. Corsi}.} \bibinfo{year}{2009}\natexlab{}.
+\newblock \showarticletitle{{A Simple Approximate Long-Memory Model of Realized
+  Volatility}}.
+\newblock \bibinfo{journal}{\emph{Journal of Financial Econometrics}}
+  \bibinfo{volume}{7}, \bibinfo{number}{2} (\bibinfo{year}{2009}),
+  \bibinfo{pages}{174--196}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1093/jjfinec/nbp001}
+\showDOI{\tempurl}
+
+
+\bibitem[Diebold and Mariano(1995)]%
+        {dm1995}
+\bibfield{author}{\bibinfo{person}{Francis~X. Diebold} {and}
+  \bibinfo{person}{Roberto~S. Mariano}.} \bibinfo{year}{1995}\natexlab{}.
+\newblock \showarticletitle{{Comparing Predictive Accuracy}}.
+\newblock \bibinfo{journal}{\emph{Journal of Business \& Economic Statistics}}
+  \bibinfo{volume}{13}, \bibinfo{number}{3} (\bibinfo{year}{1995}),
+  \bibinfo{pages}{253--263}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1080/07350015.1995.10524599}
+\showDOI{\tempurl}
+
+
+\bibitem[Gneiting and Raftery(2007)]%
+        {gneiting2007}
+\bibfield{author}{\bibinfo{person}{Tilmann Gneiting} {and}
+  \bibinfo{person}{Adrian~E Raftery}.} \bibinfo{year}{2007}\natexlab{}.
+\newblock \showarticletitle{{Strictly Proper Scoring Rules, Prediction, and
+  Estimation}}.
+\newblock \bibinfo{journal}{\emph{J. Amer. Statist. Assoc.}}
+  \bibinfo{volume}{102}, \bibinfo{number}{477} (\bibinfo{year}{2007}),
+  \bibinfo{pages}{359--378}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1198/016214506000001437}
+\showDOI{\tempurl}
+
+
+\bibitem[Grinsztajn et~al\mbox{.}(2025)]%
+        {grinsztajn2025tabpfn25}
+\bibfield{author}{\bibinfo{person}{L{\'e}o Grinsztajn},
+  \bibinfo{person}{Klemens Fl{\"o}ge}, \bibinfo{person}{Oscar Key},
+  \bibinfo{person}{Felix Birkel}, {et~al\mbox{.}}}
+  \bibinfo{year}{2025}\natexlab{}.
+\newblock \bibinfo{title}{{TabPFN-2.5: Advancing the State of the Art in
+  Tabular Foundation Models}}.
+\newblock \bibinfo{howpublished}{arXiv:2511.08667}.
+\newblock
+\showeprint[arxiv]{2511.08667}
+
+
+\bibitem[Grinsztajn et~al\mbox{.}(2022)]%
+        {grinsztajn2022tree}
+\bibfield{author}{\bibinfo{person}{L{\'e}o Grinsztajn},
+  \bibinfo{person}{Edouard Oyallon}, {and} \bibinfo{person}{Ga{\"e}l
+  Varoquaux}.} \bibinfo{year}{2022}\natexlab{}.
+\newblock \showarticletitle{{Why Do Tree-Based Models Still Outperform Deep
+  Learning on Typical Tabular Data?}}. In \bibinfo{booktitle}{\emph{Advances in
+  Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks
+  Track}}.
+\newblock
+\showeprint[arxiv]{2207.08815}
+
+
+\bibitem[Gu et~al\mbox{.}(2020)]%
+        {gkx2020}
+\bibfield{author}{\bibinfo{person}{Shihao Gu}, \bibinfo{person}{Bryan Kelly},
+  {and} \bibinfo{person}{Dacheng Xiu}.} \bibinfo{year}{2020}\natexlab{}.
+\newblock \showarticletitle{{Empirical Asset Pricing via Machine Learning}}.
+\newblock \bibinfo{journal}{\emph{The Review of Financial Studies}}
+  \bibinfo{volume}{33}, \bibinfo{number}{5} (\bibinfo{year}{2020}),
+  \bibinfo{pages}{2223--2273}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1093/rfs/hhaa009}
+\showDOI{\tempurl}
+
+
+\bibitem[Hansen and Lunde(2005)]%
+        {hansenlunde2005}
+\bibfield{author}{\bibinfo{person}{Peter~R. Hansen} {and}
+  \bibinfo{person}{Asger Lunde}.} \bibinfo{year}{2005}\natexlab{}.
+\newblock \showarticletitle{{A forecast comparison of volatility models: does
+  anything beat a GARCH(1,1)?}}
+\newblock \bibinfo{journal}{\emph{Journal of Applied Econometrics}}
+  \bibinfo{volume}{20}, \bibinfo{number}{7} (\bibinfo{year}{2005}),
+  \bibinfo{pages}{873--889}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1002/jae.800}
+\showDOI{\tempurl}
+
+
+\bibitem[Harvey et~al\mbox{.}(1997)]%
+        {hln1997}
+\bibfield{author}{\bibinfo{person}{David Harvey}, \bibinfo{person}{Stephen
+  Leybourne}, {and} \bibinfo{person}{Paul Newbold}.}
+  \bibinfo{year}{1997}\natexlab{}.
+\newblock \showarticletitle{{Testing the equality of prediction mean squared
+  errors}}.
+\newblock \bibinfo{journal}{\emph{International Journal of Forecasting}}
+  \bibinfo{volume}{13}, \bibinfo{number}{2} (\bibinfo{year}{1997}),
+  \bibinfo{pages}{281--291}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1016/S0169-2070(96)00719-4}
+\showDOI{\tempurl}
+
+
+\bibitem[Hollmann et~al\mbox{.}(2023)]%
+        {hollmann2023tabpfn}
+\bibfield{author}{\bibinfo{person}{Noah Hollmann}, \bibinfo{person}{Samuel
+  M{\"u}ller}, \bibinfo{person}{Katharina Eggensperger}, {and}
+  \bibinfo{person}{Frank Hutter}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{{TabPFN: A Transformer That Solves Small Tabular
+  Classification Problems in a Second}}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations (ICLR)}}.
+\newblock
+\showeprint[arxiv]{2207.01848}
+
+
+\bibitem[Hollmann et~al\mbox{.}(2025)]%
+        {hollmann2025}
+\bibfield{author}{\bibinfo{person}{Noah Hollmann}, \bibinfo{person}{Samuel
+  Müller}, \bibinfo{person}{Lennart Purucker}, \bibinfo{person}{Arjun
+  Krishnakumar}, \bibinfo{person}{Max Körfer}, \bibinfo{person}{Shi~Bin Hoo},
+  \bibinfo{person}{Robin~Tibor Schirrmeister}, {and} \bibinfo{person}{Frank
+  Hutter}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{Accurate predictions on small data with a tabular
+  foundation model}}.
+\newblock \bibinfo{journal}{\emph{Nature}} \bibinfo{volume}{637},
+  \bibinfo{number}{8045} (\bibinfo{year}{2025}), \bibinfo{pages}{319--326}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1038/s41586-024-08328-6}
+\showDOI{\tempurl}
+
+
+\bibitem[Hoo et~al\mbox{.}(2025)]%
+        {hoo2025tabpfnts}
+\bibfield{author}{\bibinfo{person}{Shi~Bin Hoo}, \bibinfo{person}{Samuel
+  M{\"u}ller}, \bibinfo{person}{David Salinas}, {and} \bibinfo{person}{Frank
+  Hutter}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \bibinfo{title}{{From Tables to Time: Extending TabPFN-v2 to Time
+  Series Forecasting}}.
+\newblock \bibinfo{howpublished}{arXiv:2501.02945}.
+\newblock
+\showeprint[arxiv]{2501.02945}
+
+
+\bibitem[J{\"a}ger et~al\mbox{.}(2026)]%
+        {jager2026tabpfn35}
+\bibfield{author}{\bibinfo{person}{Benjamin J{\"a}ger}, \bibinfo{person}{Nick
+  Erickson}, \bibinfo{person}{L{\'e}o Grinsztajn}, \bibinfo{person}{Felix
+  Birkel}, {et~al\mbox{.}}} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{TabPFN-3.5: Technical Report}}.
+\newblock \bibinfo{howpublished}{arXiv:2609.17895}.
+\newblock
+\showeprint[arxiv]{2609.17895}
+
+
+\bibitem[Ke et~al\mbox{.}(2017)]%
+        {ke2017lightgbm}
+\bibfield{author}{\bibinfo{person}{Guolin Ke}, \bibinfo{person}{Qi Meng},
+  \bibinfo{person}{Thomas Finley}, \bibinfo{person}{Taifeng Wang},
+  \bibinfo{person}{Wei Chen}, \bibinfo{person}{Weidong Ma},
+  \bibinfo{person}{Qiwei Ye}, {and} \bibinfo{person}{Tie-Yan Liu}.}
+  \bibinfo{year}{2017}\natexlab{}.
+\newblock \showarticletitle{{LightGBM: A Highly Efficient Gradient Boosting
+  Decision Tree}}. In \bibinfo{booktitle}{\emph{Advances in Neural Information
+  Processing Systems (NeurIPS)}}, Vol.~\bibinfo{volume}{30}.
+\newblock
+
+
+\bibitem[M{\"u}ller et~al\mbox{.}(2022)]%
+        {muller2022pfn}
+\bibfield{author}{\bibinfo{person}{Samuel M{\"u}ller}, \bibinfo{person}{Noah
+  Hollmann}, \bibinfo{person}{Sebastian~Pineda Arango}, \bibinfo{person}{Josif
+  Grabocka}, {and} \bibinfo{person}{Frank Hutter}.}
+  \bibinfo{year}{2022}\natexlab{}.
+\newblock \showarticletitle{{Transformers Can Do Bayesian Inference}}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations (ICLR)}}.
+\newblock
+\showeprint[arxiv]{2112.10510}
+
+
+\bibitem[Newey and West(1987)]%
+        {neweywest1987}
+\bibfield{author}{\bibinfo{person}{Whitney~K. Newey} {and}
+  \bibinfo{person}{Kenneth~D. West}.} \bibinfo{year}{1987}\natexlab{}.
+\newblock \showarticletitle{{A Simple, Positive Semi-Definite,
+  Heteroskedasticity and Autocorrelation Consistent Covariance Matrix}}.
+\newblock \bibinfo{journal}{\emph{Econometrica}} \bibinfo{volume}{55},
+  \bibinfo{number}{3} (\bibinfo{year}{1987}), \bibinfo{pages}{703}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.2307/1913610}
+\showDOI{\tempurl}
+
+
+\bibitem[Patton(2011)]%
+        {patton2011}
+\bibfield{author}{\bibinfo{person}{Andrew~J. Patton}.}
+  \bibinfo{year}{2011}\natexlab{}.
+\newblock \showarticletitle{{Volatility forecast comparison using imperfect
+  volatility proxies}}.
+\newblock \bibinfo{journal}{\emph{Journal of Econometrics}}
+  \bibinfo{volume}{160}, \bibinfo{number}{1} (\bibinfo{year}{2011}),
+  \bibinfo{pages}{246--256}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1016/j.jeconom.2010.03.034}
+\showDOI{\tempurl}
+
+
+\bibitem[Patton and Sheppard(2015)]%
+        {patton_sheppard2015}
+\bibfield{author}{\bibinfo{person}{Andrew~J. Patton} {and}
+  \bibinfo{person}{Kevin Sheppard}.} \bibinfo{year}{2015}\natexlab{}.
+\newblock \showarticletitle{{Good Volatility, Bad Volatility: Signed Jumps and
+  The Persistence of Volatility}}.
+\newblock \bibinfo{journal}{\emph{Review of Economics and Statistics}}
+  \bibinfo{volume}{97}, \bibinfo{number}{3} (\bibinfo{year}{2015}),
+  \bibinfo{pages}{683--697}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1162/REST_a_00503}
+\showDOI{\tempurl}
+
+
+\bibitem[Qu et~al\mbox{.}(2025)]%
+        {qu2025tabicl}
+\bibfield{author}{\bibinfo{person}{Jingang Qu}, \bibinfo{person}{David
+  Holzm{\"u}ller}, \bibinfo{person}{Ga{\"e}l Varoquaux}, {and}
+  \bibinfo{person}{Marine {Le Morvan}}.} \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{TabICL: A Tabular Foundation Model for In-Context
+  Learning on Large Data}}. In \bibinfo{booktitle}{\emph{International
+  Conference on Machine Learning (ICML)}}.
+\newblock
+\showeprint[arxiv]{2502.05564}
+
+
+\bibitem[Zhang et~al\mbox{.}(2024)]%
+        {zhang2024}
+\bibfield{author}{\bibinfo{person}{Chao Zhang}, \bibinfo{person}{Yihuang
+  Zhang}, \bibinfo{person}{Mihai Cucuringu}, {and} \bibinfo{person}{Zhongmin
+  Qian}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{Volatility Forecasting with Machine Learning and
+  Intraday Commonality}}.
+\newblock \bibinfo{journal}{\emph{Journal of Financial Econometrics}}
+  \bibinfo{volume}{22}, \bibinfo{number}{2} (\bibinfo{year}{2024}),
+  \bibinfo{pages}{492--530}.
+\newblock
+\urldef\tempurl%
+\url{https://doi.org/10.1093/jjfinec/nbad005}
+\showDOI{\tempurl}
+
+
+\end{thebibliography}

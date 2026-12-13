@@ -1,0 +1,387 @@
+%% ICAIF-style paper (ACM sigconf). Build: latexmk -pdf main.tex   (or pdflatex, bibtex, pdflatex x2)
+%% Figures: python scripts/make_paper_figures.py   (writes paper/figures/*.pdf)
+%% Tables:  paper/tables/*.tex were generated from results/ by the same loss-ratio and DM code.
+\documentclass[sigconf,nonacm,anonymous]{acmart}
+
+\usepackage{amsmath}
+\usepackage{xspace}
+\usepackage{makecell}
+
+\newcommand{\ts}{\texttt{ts}\xspace}
+\newcommand{\panel}{\texttt{panel}\xspace}
+\newcommand{\decomp}{\texttt{decomp}\xspace}
+\newcommand{\E}{\mathbb{E}}
+
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+\begin{document}
+
+\title{Market Level and Relative Risk: Tabular Foundation Models for Cross-Sectional Realized Volatility Forecasting}
+
+\author{Anonymous Author(s)}
+\affiliation{\institution{Anonymous Institution}\country{}}
+
+\begin{abstract}
+Tabular foundation models (TFMs) such as TabPFN perform regression by in-context learning: a pretrained transformer reads a table of labelled rows and predicts a full distribution for new rows, with no gradient steps on the target task. We ask whether, and why, this helps forecast the realized volatility of a cross-section of stocks. Our first finding is that the \emph{row layout} matters more than the learner. Stacking recent asset--day rows into one pooled context (\panel) does not beat per-asset HAR at one day and breaks down at longer horizons (OLS loss ratio 1.128 at one week, 1.440 at one month). Splitting log volatility into a market level, forecast by a small time-series model, and a relative level, forecast by the pooled learner (\decomp), keeps every learner below HAR (one month: OLS \decomp/\panel 0.656, better for all 40 stocks). Within this layout, using 40 US large caps (5-minute RV, 2015--2026, 465 out-of-sample origins), TabPFN with a 120-day context reduces QLIKE by 1.2\% relative to OLS on the same rows ($p<.001$) and ties LightGBM trained on the full expanding history ($0.999$, $p=.80$). Given the same 120 days, it beats LightGBM ($0.988$, $p=.016$). At a one-week horizon, 120 days are too few, but a 250-day context closes the gap to full-history LightGBM ($1.004$, $p=.42$). LightGBM on the same 250 days still trails its full-history version by 1.6\%. Without any training, TabPFN's predictive quantiles are calibrated in the upper tail (99\% quantile exceeded 1.5\% of the time against 2.4\% for Gaussian heads) and match a full-history quantile LightGBM in CRPS. The advantage of the TFM is data efficiency, not superiority over a well-fed tree ensemble.
+\end{abstract}
+
+\keywords{realized volatility, tabular foundation models, in-context learning, TabPFN, HAR, cross-sectional forecasting, probabilistic forecasting}
+
+\maketitle
+
+%% -----------------------------------------------------------------------------------------
+\section{Introduction}
+
+Volatility forecasts feed risk limits, option pricing, and position sizing, and the heterogeneous autoregressive (HAR) model of realized variance~\cite{corsi2009} remains a stubborn benchmark: simple, per-asset, re-estimated on a rolling window, and hard to beat out of sample~\cite{hansenlunde2005,patton2011}. Machine-learning models have improved on it, mostly by pooling information across assets and using richer predictors~\cite{christensen2023,zhang2024,bollerslev2018}. Gradient-boosted trees are the usual tool for such tabular problems~\cite{grinsztajn2022tree,ke2017lightgbm}.
+
+Tabular foundation models offer a different route. TabPFN~\cite{hollmann2023tabpfn,hollmann2025,grinsztajn2025tabpfn25,jager2026tabpfn35} and TabICL~\cite{qu2025tabicl} are transformers pretrained on millions of synthetic tables to approximate Bayesian prediction~\cite{muller2022pfn}. At test time they receive a labelled context table and query rows and return a predictive distribution in one forward pass. Three properties make them attractive for volatility: no task-specific training or tuning, a full predictive distribution instead of a point forecast, and strong accuracy on small samples. Whether these properties carry over to financial panels, which are non-stationary and dominated by a common factor, is an open question. Recent work compares time-series foundation models with econometric benchmarks~\cite{brini2026tsfm,ansari2024chronos,ansari2025chronos2}; TabPFN has also been applied to univariate forecasting~\cite{hoo2025tabpfnts}. We study the cross-sectional, in-context use of a TFM.
+
+A TFM sees only the rows it is given, so the central design choice is \emph{which rows form the context}. We compare three layouts (Figure~\ref{fig:layouts}). In \ts, each asset's own history is the context. In \panel, the last $L$ days of all assets are stacked. In \decomp, log volatility is split into a market level, which a small time-series model forecasts, and each asset's deviation from it, which the pooled learner forecasts. The motivation for \decomp is visible in the data (Figure~\ref{fig:data}): in a crisis all stocks move together with the market level, while the relative levels barely move. A pooled learner that must also track the market level is asked to extrapolate. One that sees only relative levels is not.
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig_layouts.pdf}
+\caption{Row layouts on an asset~$\times$~day grid. \ts uses one asset's history. \panel stacks the last $L$ days of all assets. \decomp uses the same rows but predicts the relative level $U=\log RV-M$, while a separate time-series model forecasts the market level $M$.}
+\label{fig:layouts}
+\Description{Three small grids of assets by days showing which cells form the context and the query in each layout.}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics{figures/fig_data.pdf}
+\caption{Data. (a) Cross-sectional mean of annualized 5-minute RV across the 40 stocks and the VIX, 20-day means; shading marks the evaluation period. (b) Log RV of five stocks (grey) and the market level $M$ during the first half of 2020. (c) The relative levels $U=\log RV-M$ of the same stocks on an axis of the same span: they stay near their own levels while $M$ moves by about four log points.}
+\label{fig:data}
+\Description{Three line charts: volatility over time with VIX, log RV of five stocks during 2020 with their mean, and the same stocks' deviations from the mean.}
+\end{figure*}
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item We cast cross-sectional realized-volatility forecasting as in-context tabular regression and introduce a market--relative decomposition layout with a leakage-safe context rule. The decomposition turns any pooled learner into a volatility model that tracks level shifts (Section~\ref{sec:method}).
+\item On 40 US large caps over 2017--2026, the layout dominates the learner choice. \panel never beats HAR significantly and degrades with the horizon. \decomp keeps OLS, LightGBM, and TabPFN below HAR at all horizons. Its advantage over \panel grows from 1.5\% (one day) to 34\% (one month) for OLS (Section~\ref{sec:res-layout}).
+\item Within \decomp, TabPFN is the most data-efficient learner. With 120 days it matches LightGBM trained on up to 2,700 days at $h=1$. At $h=5$ it needs 250 days to do so, while LightGBM given the same 250 days does not (Section~\ref{sec:res-learner}).
+\item TabPFN's predictive distributions are well calibrated in the upper tail without training. Most of their advantage over Gaussian error models comes from distribution shape: a quantile LightGBM trained on the full history matches them (Section~\ref{sec:res-dist}).
+\end{itemize}
+
+%% -----------------------------------------------------------------------------------------
+\section{Background and Related Work}
+
+\paragraph{Realized volatility and HAR.}
+With intraday returns $r_{i,t,k}$, the realized variance $RV_{i,t}=\sum_k r_{i,t,k}^2$ estimates the integrated variance of asset $i$ on day $t$~\cite{abdl2003,bns2004}. The downside realized semivariance $RS^-_{i,t}=\sum_k r_{i,t,k}^2\mathbf 1\{r_{i,t,k}<0\}$ carries extra predictive information~\cite{patton_sheppard2015}. The log-HAR model~\cite{corsi2009} regresses future log variance on daily, weekly (5-day) and monthly (22-day) averages of past log variance. This cascade approximates long memory with three coefficients. Extensions add semivariances~\cite{patton_sheppard2015}, measurement-error corrections~\cite{bpq2016}, or implied volatility such as the VIX~\cite{busch2011}. Pooling HAR coefficients across assets reduces estimation noise~\cite{bollerslev2018}.
+
+\paragraph{Machine learning for volatility.}
+Tree ensembles and neural networks trained on panels of HAR-type features improve on per-asset HAR, especially at short horizons~\cite{christensen2023}. Cross-asset (commonality) information adds further gains~\cite{zhang2024}. In asset pricing more broadly, nonlinear learners trained on large panels outperform linear ones~\cite{gkx2020}. All of these models are trained, and usually tuned, on long histories.
+
+\paragraph{Tabular foundation models.}
+Prior-data fitted networks~\cite{muller2022pfn} are trained to approximate the posterior predictive distribution under a prior over data-generating processes. TabPFN~\cite{hollmann2023tabpfn,hollmann2025} applies this to tables and outputs a discretized predictive distribution for regression. Later versions scale the context to tens of thousands of rows~\cite{grinsztajn2025tabpfn25,jager2026tabpfn35}. TabICL~\cite{qu2025tabicl} targets larger tables. For time series, TabPFN has been used with calendar features~\cite{hoo2025tabpfnts}, and dedicated time-series foundation models exist~\cite{ansari2024chronos,ansari2025chronos2}. Their use for realized volatility has been compared with econometric benchmarks~\cite{brini2026tsfm}. We use the TFM differently: the context is a cross-sectional panel, and the question is how to lay it out.
+
+%% -----------------------------------------------------------------------------------------
+\section{Method}\label{sec:method}
+
+\subsection{Targets}
+For asset $i$, forecast origin $t$ and horizon $h$, the target is the log of average future variance,
+\begin{equation}
+y^{(h)}_{i,t}=\log\Big(\frac1h\sum_{k=1}^{h}RV_{i,t+k}\Big),
+\end{equation}
+which becomes known at the end of day $t+h$. Forecasts are evaluated on the variance scale.
+
+Asset features are the HAR terms $\log RV^{d}_{i,t}$, $\log RV^{w}_{i,t}$ (5-day mean), $\log RV^{m}_{i,t}$ (22-day mean), and $\log RS^-_{i,t}$. Market features are their cross-sectional means $m^{d}_t,m^{w}_t,m^{m}_t$. We also use $\log\text{VIX}^2_t$, put on a daily variance scale as $\log\big((\text{VIX}_t/100)^2/252\big)$.
+
+\subsection{Row layouts}
+At origin $t$, a row $(j,s)$ may enter the context only if its label is observed:
+\begin{equation}\label{eq:leak}
+s+h\le t .
+\end{equation}
+Every context in our code is checked against \eqref{eq:leak}. The layouts differ in which admissible rows they use and what they predict (Figure~\ref{fig:layouts}):
+\begin{itemize}
+\item \ts: rows of asset $i$ only, the last $W$ admissible days; features are the asset features plus VIX; target $y^{(h)}$.
+\item \panel: rows of all assets over the last $L$ admissible days ($s>t-h-L$); features are asset features, market features and VIX; target $y^{(h)}$. With $N=40$ and $L=120$ the context has about 4,800 rows.
+\item \decomp: the same rows as \panel, but the target is the relative level $U$ and the features are cross-sectionally demeaned asset features (defined below).
+\end{itemize}
+
+
+\subsection{Market--relative decomposition}
+Let $N_t$ be the number of assets at $t$ and define
+\begin{equation}
+M^{(h)}_t=\frac{1}{N_t}\sum_{j}y^{(h)}_{j,t},\qquad U^{(h)}_{i,t}=y^{(h)}_{i,t}-M^{(h)}_t .
+\end{equation}
+The market level is forecast by a market HAR, an OLS regression of $M^{(h)}$ on $(m^d,m^w,m^m)$ over a 630-day rolling window. The variant \emph{+VIX} adds $\log\text{VIX}^2_t$. It returns a mean $\hat M_t$ and a residual variance $s^2_M$. The pooled learner receives the demeaned features $x_{j,s}-\bar x_s$ and forecasts the distribution of $U_{i,t}$. Treating the two parts as independent, the variance forecast is
+\begin{equation}\label{eq:recomb}
+\widehat{RV}^{(h)}_{i,t}=\exp\!\big(\hat M_t+\tfrac12 s^2_M\big)\;\E\big[e^{U_{i,t}}\big].
+\end{equation}
+Level shifts, the main non-stationarity in volatility panels, are thus handled by a model built for them. The learner faces a quantity whose distribution is far more stable over time (Figure~\ref{fig:data}c).
+
+\subsection{Learners}
+\paragraph{TabPFN.} We use TabPFN-3.5~\cite{jager2026tabpfn35}, the default regression checkpoint of the \texttt{tabpfn} package (v10.3.0), with an ensemble of 4 and no fine-tuning or tuning. At each origin the context is passed to \texttt{fit} (which stores it), and the model returns 49 mid-point quantiles $q_k$ at levels $(k-\tfrac12)/49$. We set $\E[e^{U}]\approx\frac1{49}\sum_k e^{q_k}$. The context length is $L=120$ days, and $L=250$ in the context-length experiment.
+
+\paragraph{OLS.} Linear regression on the same context with a Gaussian residual, so $\E[e^U]=\exp(\hat\mu+\tfrac12 s^2)$. OLS shows what a linear model extracts from exactly the rows TabPFN sees.
+
+\paragraph{LightGBM.} Gradient-boosted trees~\cite{ke2017lightgbm} with fixed, untuned settings: learning rate 0.03, 15 leaves, at least 100 samples per leaf, 0.8 row and column subsampling, and up to 2,000 trees with early stopping on the last 10\% of training dates, then a refit on all rows. The \emph{mean+Gaussian} version predicts $\hat\mu$, and $s^2$ is the validation residual variance. The \emph{quantile} version (LightGBM-Q) fits 11 quantile levels from 1\% to 99\%, sorts them, and interpolates to the same 49 levels as TabPFN. We train LightGBM in three ways. \emph{Full} uses the expanding history of all admissible rows, refit every 22 trading days (up to about 2,700 days per asset). \emph{120} and \emph{250} use the same window as TabPFN and are refit at every origin.
+
+%% -----------------------------------------------------------------------------------------
+\section{Experimental Design}\label{sec:design}
+
+\paragraph{Data.}
+Daily 5-minute realized variance and semivariances for 40 US large-cap stocks come from VOLARE~\cite{cipollini2026volare}, from 2 January 2015 to 30 October 2026 (2,975 days per stock; tickers in Appendix~\ref{app:assets}). VIX closes come from FRED~\cite{fred_vixcls}. Figure~\ref{fig:data}a shows the familiar clustering, with the COVID-19 spike of March 2020 as the dominant episode.
+
+\paragraph{Protocol.}
+Origins are every fifth trading day from 7 August 2017 to 29 October 2026, the first date at which all models have their warm-up history. This gives 465 origins at $h=1$, 463 at $h=5$, and 456 at $h=22$, each with 40 assets. All models are re-estimated or re-queried at each origin under \eqref{eq:leak}. Per-asset HAR uses a 630-day rolling window, and OLS \ts a 1,000-day window. TabPFN was run at $h\in\{1,5\}$; OLS, HAR, and LightGBM also at $h=22$. All comparisons use the common set of (asset, origin) pairs.
+
+\paragraph{Loss and tests.}
+Point forecasts are scored by QLIKE, $\ell(RV,F)=RV/F-\log(RV/F)-1$, which ranks forecasts consistently with an unbiased but noisy variance proxy~\cite{patton2011}. We report the pooled loss ratio $\bar\ell_A/\bar\ell_B$. Below 1 means $A$ is better. The reference is per-asset log-HAR. Significance uses a Diebold--Mariano test~\cite{dm1995} on the per-origin mean loss difference (cross-sectional averaging absorbs the strong contemporaneous correlation across assets). The test uses a Bartlett HAC variance~\cite{neweywest1987} with $\lceil h/5\rceil-1$ lags, since only $h=22$ targets overlap across 5-day-spaced origins, and the Harvey--Leybourne--Newbold correction~\cite{hln1997}. A conservative $h-1$ lag choice leaves all conclusions unchanged. We also report the number of assets on which $A$ has lower mean loss ("wins"). We report ratios on the two halves split at 16 March 2022 and on the stress subset of origins with VIX $>30$ (31, 28 and 33 origins at $h=1,5,22$).
+
+\paragraph{Distributional evaluation.}
+For the \decomp models, we represent every predictive distribution of $y=M+U$ in the same way: $M\sim\mathcal N(\hat M,s^2_M)$ plus 49 equally weighted points for $U$. These points are TabPFN's quantiles, LightGBM-Q's interpolated quantiles, or Gaussian quantiles for the mean+Gaussian models. The predictive distribution is then a 49-component normal mixture. We compute the PIT, the coverage of central 80\% and 90\% intervals, the upper exceedance rate of the 99\% quantile (a volatility VaR), and the CRPS~\cite{gneiting2007} in closed form.
+
+\paragraph{Pre-specified primary test.}
+The primary hypothesis, fixed before the runs, is that TabPFN \decomp beats OLS \decomp at $h=1$ with the same context. Everything else is secondary, and $p$-values between .01 and .10 should be read with multiple comparisons in mind.
+
+
+%% -----------------------------------------------------------------------------------------
+\section{Results}
+
+\subsection{Layout effect}\label{sec:res-layout}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig_main.pdf}
+\caption{One-day-ahead ($h=1$) QLIKE relative to per-asset HAR, 465 origins $\times$ 40 stocks. Lines are 95\% intervals from the per-origin loss difference; bold ratios have DM $p<.05$. TabPFN and OLS use a 120-day context; LightGBM uses the full history. Diamonds use the HAR+VIX market model.}
+\label{fig:main}
+\Description{Dot-and-interval plot of loss ratios for eleven methods grouped by layout.}
+\end{figure}
+
+\begin{table}[t]
+\caption{QLIKE ratio to per-asset HAR and DM $p$-value by horizon. Bold: significantly better than HAR ($p<.05$). TabPFN uses a context of $L$ days; LightGBM the full history; OLS (\panel, \decomp) 120 days.}
+\label{tab:har}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+& \multicolumn{2}{c}{$h=1$} & \multicolumn{2}{c}{$h=5$} & \multicolumn{2}{c}{$h=22$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Method & ratio & $p$ & ratio & $p$ & ratio & $p$\\
+\midrule
+% --- generated: tables/tab_vs_har.tex (scripts/make_paper_figures.py tables; do not edit by hand)
+HAR, pooled coefficients & 1.000 & .980 & 0.998 & .936 & 0.950 & .569 \\
+OLS \texttt{ts} (HAR+RS$^-$+VIX) & 0.970 & .051 & 0.970 & .186 & 0.984 & .629 \\
+\midrule
+\multicolumn{7}{l}{\textit{Panel layout}} \\
+OLS & 0.989 & .643 & 1.128 & .038 & 1.440 & $<$.001 \\
+LightGBM & 0.999 & .944 & 1.035 & .214 & 1.136 & .008 \\
+TabPFN ($L{=}120$) & 0.995 & .811 & -- &  & -- &  \\
+\midrule
+\multicolumn{7}{l}{\textit{Decomp layout, market HAR}} \\
+OLS & 0.974 & .103 & 0.979 & .390 & 0.944 & .457 \\
+LightGBM & \textbf{0.963} & .021 & 0.954 & .085 & 0.924 & .303 \\
+TabPFN ($L{=}120$) & \textbf{0.962} & .021 & 0.980 & .469 & -- &  \\
+TabPFN ($L{=}250$) & -- &  & 0.958 & .141 & -- &  \\
+\midrule
+\multicolumn{7}{l}{\textit{Decomp layout, market HAR + VIX}} \\
+OLS & 0.964 & .055 & 0.985 & .611 & 0.969 & .684 \\
+LightGBM & \textbf{0.954} & .016 & 0.963 & .238 & 0.951 & .514 \\
+TabPFN ($L{=}120$) & \textbf{0.952} & .013 & 0.988 & .717 & -- &  \\
+TabPFN ($L{=}250$) & -- &  & 0.968 & .337 & -- &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:main} and Table~\ref{tab:har} show the one-day results. Pooling alone does not help. Pooled-coefficient HAR is indistinguishable from per-asset HAR (1.000), and all three \panel learners are within 1.2\% of HAR and not significant. The \decomp layout moves every learner down. TabPFN reaches 0.962 ($p=.021$, 36/40 assets) and LightGBM 0.963 ($p=.021$). With the VIX in the market model, TabPFN reaches 0.952 ($p=.013$) and LightGBM 0.954 ($p=.016$). The strongest linear benchmark, a per-asset OLS on HAR terms, downside semivariance, and VIX, attains 0.970 ($p=.051$). The decomposition gain is $1-0.967=3.3\%$ for TabPFN and $3.6\%$ for LightGBM (Table~\ref{tab:h2h}).
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig_horizon.pdf}
+\caption{Loss ratio to per-asset HAR across horizons (95\% intervals; HAC with $\lceil h/5\rceil-1$ lags). \panel models (triangles, dashed) deteriorate with the horizon; \decomp models (circles) stay below HAR. TabPFN was run at $h=1$ and $h=5$ only.}
+\label{fig:horizon}
+\Description{Line chart of loss ratios at one day, one week and one month for panel and decomp models.}
+\end{figure}
+
+The layout effect grows with the horizon (Figure~\ref{fig:horizon}). OLS \panel loses to HAR by 12.8\% at $h=5$ ($p=.038$, 0/40 assets) and by 44.0\% at $h=22$ ($p<.001$, 1/40). LightGBM \panel loses by 3.5\% and 13.6\%. In \decomp, the same OLS stays at 0.979 and 0.944. The \decomp/\panel ratio for OLS is 0.867 at $h=5$ ($p=.008$) and 0.656 at $h=22$ ($p<.001$), better for 40 of 40 stocks at both horizons. In \panel, the learner must model the market level from 120 days of rows that mostly share one or two regimes. At longer horizons the target averages over the future path, so a level the context has not seen costs more. In \decomp that burden moves to the market model, which sees 630 days of the one-dimensional series $M_t$.
+
+At $h=5$ and $h=22$ no method beats per-asset HAR significantly; the best ratios are 0.954 ($p=.085$) and 0.924 ($p=.30$), both by LightGBM \decomp. With about 460 origins and heavy-tailed losses, tests against HAR have little power. Comparisons between learners within one layout are paired more tightly and are more sensitive, which is where we turn next.
+
+
+\subsection{Learners and data efficiency}\label{sec:res-learner}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig_h2h.pdf}
+\caption{Head-to-head loss ratios in the \decomp layout (95\% intervals). Subscripts give the training or context window in days; \emph{full} is the expanding history. Filled circles: $h=1$; open squares: $h=5$ (TabPFN with a 120-day context).}
+\label{fig:h2h}
+\Description{Dot-and-interval plot of pairwise loss ratios at one day and one week.}
+\end{figure}
+
+\begin{table}[t]
+\caption{Pairwise QLIKE ratios within the \decomp layout (unless stated). Subscripts: training/context window in days. Wins: assets on which the first model has lower mean loss. Halves split at 2022-03-16. Bold: $p<.05$.}
+\label{tab:h2h}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+Comparison & ratio & $p$ & wins & 1st half & 2nd half & VIX$>$30\\
+\midrule
+% --- generated: tables/tab_h2h.tex (scripts/make_paper_figures.py tables; do not edit by hand)
+\multicolumn{7}{l}{$h=1$} \\
+TabPFN$_{120}$ / OLS$_{120}$ & \textbf{0.988} & $<$.001 & 33/40 & 0.992 & 0.984 & 0.995 \\
+LightGBM$_{\text{full}}$ / OLS$_{120}$ & \textbf{0.989} & $<$.001 & 30/40 & 0.993 & 0.985 & 0.997 \\
+TabPFN$_{120}$ / LightGBM$_{120}$ & \textbf{0.988} & .016 & 25/40 & 0.986 & 0.990 & 0.973 \\
+TabPFN$_{120}$ / LightGBM$_{\text{full}}$ & 0.999 & .804 & 18/40 & 1.000 & 0.999 & 0.997 \\
+LightGBM$_{120}$ / LightGBM$_{\text{full}}$ & \textbf{1.011} & .022 & 11/40 & 1.014 & 1.009 & 1.025 \\
+TabPFN$_{120}$+VIX / OLS \texttt{ts} & \textbf{0.981} & .044 & 29/40 & 0.974 & 0.989 & 0.904 \\
+TabPFN: decomp / panel & 0.967 & .099 & 35/40 & 0.936 & 1.000 & 0.846 \\
+LightGBM: decomp / panel & \textbf{0.964} & .017 & 34/40 & 0.929 & 1.001 & 0.835 \\
+OLS: decomp / panel & 0.985 & .310 & 29/40 & 0.976 & 0.994 & 1.077 \\
+\midrule
+\multicolumn{7}{l}{$h=5$} \\
+TabPFN$_{120}$ / OLS$_{120}$ & 1.002 & .785 & 19/40 & 1.013 & 0.989 & 1.026 \\
+TabPFN$_{120}$ / LightGBM$_{120}$ & 0.996 & .621 & 16/40 & 1.003 & 0.988 & 1.003 \\
+TabPFN$_{120}$ / LightGBM$_{\text{full}}$ & \textbf{1.027} & $<$.001 & 6/40 & 1.024 & 1.031 & 1.031 \\
+LightGBM$_{120}$ / LightGBM$_{\text{full}}$ & \textbf{1.031} & $<$.001 & 5/40 & 1.021 & 1.043 & 1.028 \\
+TabPFN$_{250}$ / TabPFN$_{120}$ & \textbf{0.977} & $<$.001 & 39/40 & 0.978 & 0.976 & 0.971 \\
+TabPFN$_{250}$ / OLS$_{250}$ & \textbf{0.982} & .013 & 32/40 & 0.993 & 0.969 & 1.000 \\
+TabPFN$_{250}$ / LightGBM$_{250}$ & 0.989 & .083 & 26/40 & 0.995 & 0.981 & 1.023 \\
+TabPFN$_{250}$ / LightGBM-Q$_{250}$ & \textbf{0.989} & .012 & 29/40 & 0.991 & 0.987 & 0.999 \\
+TabPFN$_{250}$ / LightGBM$_{\text{full}}$ & 1.004 & .415 & 20/40 & 1.002 & 1.006 & 1.001 \\
+TabPFN$_{250}$ / LightGBM-Q$_{\text{full}}$ & 1.000 & .989 & 22/40 & 1.001 & 0.998 & 1.001 \\
+LightGBM$_{250}$ / LightGBM$_{\text{full}}$ & \textbf{1.016} & .003 & 7/40 & 1.007 & 1.025 & 0.979 \\
+LightGBM: decomp / panel & \textbf{0.922} & .001 & 39/40 & 0.902 & 0.946 & 0.621 \\
+OLS: decomp / panel & \textbf{0.867} & .008 & 40/40 & 0.840 & 0.900 & 0.907 \\
+\midrule
+\multicolumn{7}{l}{$h=22$} \\
+LightGBM$_{\text{full}}$ / OLS$_{120}$ & \textbf{0.979} & .003 & 30/40 & 0.995 & 0.933 & 0.985 \\
+LightGBM: decomp / panel & \textbf{0.813} & .049 & 40/40 & 0.781 & 0.922 & 0.422 \\
+OLS: decomp / panel & \textbf{0.656} & $<$.001 & 40/40 & 0.641 & 0.698 & 0.394 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Primary test.} At $h=1$, TabPFN \decomp improves on OLS \decomp fitted to exactly the same 120-day context by 1.2\% ($0.988$, $p<.001$, 33/40 assets). The gain holds in both halves (0.992, 0.984) and grows over time (Figure~\ref{fig:cumulative}b). The primary hypothesis is supported. The gain is not specific to TabPFN, however: LightGBM \decomp beats the same OLS by a similar margin (0.989, $p<.001$). It is a gain of nonlinear learning on the relative level.
+
+
+\begin{figure*}[t]
+\centering
+\includegraphics{figures/fig_context.pdf}
+\caption{Context length at $h=5$. (a) QLIKE relative to full-history LightGBM (mean+Gaussian); (b) CRPS relative to full-history quantile LightGBM. 95\% intervals. TabPFN improves the most from 120 to 250 days and reaches the full-history level at 250 days; LightGBM given 250 days does not. At each window length, TabPFN has the lowest loss.}
+\label{fig:context}
+\Description{Two line charts of loss ratios against training window length for four models.}
+\end{figure*}
+\paragraph{Equal data.} The informative comparison is between learners given the same rows. With 120 days, TabPFN beats LightGBM by 1.2\% at $h=1$ ($0.988$, $p=.016$) and ties it at $h=5$ ($0.996$, $p=.62$). LightGBM gains from more history. Restricted to 120 days, its loss rises by 1.1\% at $h=1$ and 3.1\% at $h=5$ relative to the full history. As a result, TabPFN with 120 days ties full-history LightGBM at $h=1$ ($0.999$, $p=.80$) but trails it by 2.7\% at $h=5$ ($p<.001$, 6/40). The gap at $h=5$ equals LightGBM's own loss from shortening its history, so it is a data gap, not a model gap. Within 120 days there are only 24 non-overlapping 5-day targets per asset.
+
+
+\paragraph{Context length.} We therefore reran TabPFN at $h=5$ with $L=250$ days (about 10,000 context rows), together with OLS and both LightGBM variants refit on the same 250 days (Figure~\ref{fig:context}). The longer context improves TabPFN by 2.3\% ($0.977$, $p<.001$, 39/40 assets; 0.978 and 0.976 in the two halves). At 250 days TabPFN ties full-history LightGBM ($1.004$, $p=.42$) and full-history LightGBM-Q ($1.000$, $p=.99$). LightGBM given the same 250 days still trails its full-history version by 1.6\% ($p=.003$, 7/40). At equal data TabPFN is ahead of LightGBM (0.989, $p=.083$), LightGBM-Q (0.989, $p=.012$) and OLS (0.982, $p=.013$). In short, TabPFN reaches the accuracy of a model trained on up to 2,700 days with 250 days of context. That is the sense in which the TFM is data-efficient. The cost is compute: TabPFN needed about 32~s per origin at $L=120$ and 95~s at $L=250$ on a laptop GPU (Apple MPS, ensemble of 4), against well under a second for a monthly LightGBM refit.
+
+\paragraph{Linear benchmark and retraining.} The best TabPFN configuration beats the per-asset OLS \ts benchmark by 1.9\% at $h=1$ ($p=.044$). Given the number of comparisons, we treat this as suggestive. Retraining frequency does not matter in \decomp: LightGBM fitted once at the first origin is as good as monthly refits (monthly/once 0.997, $p=.48$ at $h=1$). Once the market model absorbs level shifts, stale relative-level models remain valid.
+
+
+\subsection{When do the gains arise?}\label{sec:res-when}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig_regimes.pdf}
+\caption{Loss ratio to per-asset HAR by VIX level at the origin ($h=1$, 95\% intervals). Gains are concentrated in high-volatility regimes; with VIX $>30$ (31 origins) intervals are wide.}
+\label{fig:regimes}
+\Description{Dot-and-interval plot of loss ratios for four methods in four VIX bins.}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics{figures/fig_cumulative.pdf}
+\caption{Cumulative sum over origins of the per-origin mean QLIKE reduction, $h=1$; shading marks VIX $>30$. (a) \decomp+VIX models against per-asset HAR: most of the gain arrives in stress episodes (2018, 2020, 2025). (b) TabPFN \decomp against OLS and LightGBM on \decomp: the edge over OLS accrues steadily; against LightGBM there is none.}
+\label{fig:cumulative}
+\Description{Two cumulative line charts over 2017 to 2026 with stress episodes shaded.}
+\end{figure}
+
+Gains against HAR are concentrated in turbulent markets (Figures~\ref{fig:regimes} and~\ref{fig:cumulative}a). With VIX below 20, all \decomp models are within about 1\% of HAR. On the 31 origins with VIX $>30$, the \decomp ratios fall to about 0.79, and to 0.713 for TabPFN with the VIX market model. The cumulative gain against HAR jumps in February 2018, March 2020 and April 2025. The same pattern explains the dependence on the sample period: the gain against HAR comes mostly from the first half (TabPFN \decomp 0.939 before March 2022, 0.986 after). In contrast, the learner comparison against OLS is significant in both halves. In stress, \decomp also helps the nonlinear learners most: TabPFN's \decomp/\panel ratio is 0.846 on VIX $>30$ origins, and LightGBM's 0.835.
+
+The VIX market model helps at short horizons and in stress, but not at longer horizons. At $h=1$ it lowers OLS \decomp loss by 1.0\% ($p=.21$), and by about 10\% on stress days. At $h=5$ it gives no gain, and at $h=22$ it costs 3.0\% for LightGBM ($p=.026$). The VIX prices 30-day risk-neutral variance and reacts on the day of a shock; the HAR lags react only as realized history accumulates.
+
+
+\begin{figure*}[t]
+\centering
+\includegraphics{figures/fig_distribution.pdf}
+\caption{Predictive distributions in the \decomp layout. (a) Upper-tail calibration at $h=1$: observed rate at which the realized value exceeds the $(1-\alpha)$ quantile against $\alpha$; the diagonal is perfect calibration. GBM-Q: quantile LightGBM; GBM-N: LightGBM with a Gaussian error; OLS-N: OLS with a Gaussian error; \emph{full} is the expanding history and 120~d the 120-day window. (b) Breaches of the 99\% quantile, all origins and VIX $>30$; target 1\%. (c) CRPS relative to TabPFN (120-day context), 95\% intervals.}
+\label{fig:dist}
+\Description{Three panels: a calibration curve, bars of 99 percent quantile breach rates, and CRPS ratios.}
+\end{figure*}
+\subsection{Predictive distributions}\label{sec:res-dist}
+
+
+\begin{table}[t]
+\caption{Calibration and CRPS of predictive distributions of log RV (\decomp, market HAR). Cov: central-interval coverage (\%); Exc99: breaches of the 99\% quantile (\%), all origins and VIX $>30$; CRPS ratio to TabPFN$_{120}$ with DM $p$. N: Gaussian error; Q: quantile regression.}
+\label{tab:dist}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+Model & Cov80 & Cov90 & Exc99 & \makecell[l]{Exc99\\VIX$>$30} & CRPS & $p$\\
+\midrule
+\multicolumn{7}{l}{$h=1$ (18,600 forecasts)}\\
+% --- generated: tables/tab_dist_h1.tex (scripts/make_paper_figures.py tables; do not edit by hand)
+TabPFN$_{120}$ & 80.6 & 90.1 & 1.5 & 3.5 & 1 &  \\
+LightGBM-Q$_{\text{full}}$ & 81.2 & 90.3 & 1.6 & 3.4 & 1.000 & .710 \\
+LightGBM-Q$_{120}$ & 80.7 & 89.8 & 1.9 & 4.1 & 1.010 & $<$.001 \\
+LightGBM-N$_{\text{full}}$ & 83.3 & 91.2 & 2.4 & 6.0 & 1.005 & .002 \\
+LightGBM-N$_{120}$ & 83.0 & 90.9 & 2.6 & 8.5 & 1.016 & $<$.001 \\
+OLS-N$_{120}$ & 83.2 & 91.1 & 2.4 & 6.0 & 1.014 & $<$.001 \\
+\midrule
+\multicolumn{7}{l}{$h=5$ (18,520 forecasts)}\\
+% --- generated: tables/tab_dist_h5.tex (scripts/make_paper_figures.py tables; do not edit by hand)
+TabPFN$_{120}$ & 80.4 & 89.6 & 2.6 & 3.8 & 1 &  \\
+TabPFN$_{250}$ & 80.9 & 90.0 & 2.3 & 3.8 & 0.991 & $<$.001 \\
+LightGBM-Q$_{\text{full}}$ & 82.1 & 90.8 & 2.1 & 3.6 & 0.989 & $<$.001 \\
+LightGBM-Q$_{250}$ & 81.5 & 90.4 & 2.4 & 4.0 & 0.997 & .095 \\
+LightGBM-Q$_{120}$ & 81.4 & 90.2 & 2.5 & 4.0 & 1.003 & .084 \\
+LightGBM-N$_{\text{full}}$ & 83.4 & 91.3 & 2.9 & 4.5 & 0.993 & $<$.001 \\
+LightGBM-N$_{120}$ & 82.2 & 90.3 & 3.1 & 5.4 & 1.012 & $<$.001 \\
+OLS-N$_{120}$ & 83.2 & 91.0 & 2.9 & 4.2 & 1.010 & $<$.001 \\
+OLS-N$_{250}$ & 83.5 & 91.2 & 2.9 & 4.2 & 1.008 & .002 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+TabPFN's quantiles come from the same forward pass as its mean, with no training on volatility data. At $h=1$ they are close to nominal (Figure~\ref{fig:dist}, Table~\ref{tab:dist}): 80.6\% and 90.1\% central coverage, and the 99\% quantile is exceeded 1.5\% of the time. Mean+Gaussian models over-cover the centre (83\%) and under-cover the upper tail (2.4--2.6\% breaches), and the difference is largest in stress (6.0--8.5\% against 3.5\%). Because volatility shocks are right-skewed even in logs, a symmetric error distribution is too thin in the tail that matters for risk.
+
+The comparison with quantile LightGBM shows that most of this advantage is distribution shape, not something only a TFM provides. LightGBM-Q trained on the full history matches TabPFN at $h=1$ (CRPS ratio 1.000, $p=.71$; 1.6\% breaches). Restricted to the same 120 days, LightGBM-Q is 1.0\% worse in CRPS ($p<.001$) and breaches more often in stress (4.1\% against 3.5\%). At $h=5$ the pattern is the same as for point forecasts. Full-history LightGBM-Q is 1.1\% better than TabPFN with 120 days ($p<.001$). TabPFN with 250 days ties it (CRPS ratio relative to full-history LightGBM-Q 1.001, $p=.31$) and is better than all 250-day competitors (Figure~\ref{fig:context}b). With the VIX market model, the stress breach rate at $h=1$ falls to 2.2\% for both TabPFN and full-history LightGBM-Q.
+
+%% -----------------------------------------------------------------------------------------
+\section{Discussion and Limitations}
+
+Our results separate three sources of improvement over HAR that are often conflated. \emph{Pooling} assets into one table helps only if the market level is removed first. Done naively, it hurts at multi-day horizons. \emph{Nonlinear learning} on the relative level gives a further, robust gain over a linear model with the same data. Here TabPFN and LightGBM are indistinguishable when LightGBM has the full history. \emph{Pretraining} shows up as data efficiency: TabPFN reaches the full-history level with 120 days at $h=1$ and 250 days at $h=5$, and it delivers calibrated quantiles without fitting any. This is useful wherever long homogeneous histories are unavailable, for example after a structural break, for recently listed assets, or in new markets. In a preliminary experiment on a crypto-asset panel (Appendix~\ref{app:crypto}), pooled layouts greatly improved forecasts for assets with short histories, but TabPFN added nothing beyond OLS on the same layout.
+
+Several limitations qualify these findings. (i) The sample is 40 liquid US large caps. Gains against HAR depend on the stress episodes in the sample, and stress statistics rest on about 30 origins. (ii) TabPFN was run with one seed and an ensemble of four. Contexts of 120 and 250 days were tried only at the horizons shown; $L=250$ at $h=1$, longer contexts, TabPFN \ts, and TabPFN at $h=22$ were not run. (iii) LightGBM was not tuned. Tuning would likely favour it, since TabPFN needs no tuning. (iv) The recombination~\eqref{eq:recomb} treats $M$ and $U$ as independent, and the 49-point representation truncates the outermost 1\% of the distribution of $U$, so coverage beyond 98\% is understated for all models alike. (v) Many comparisons are reported. Only the pre-specified primary test and the large layout effects survive any reasonable multiple-testing adjustment.
+
+Natural next steps are to test whether the findings hold for another TFM (TabICL), to replace the market HAR by a time-series foundation model~\cite{ansari2025chronos2}, and to forecast assets unseen in the context.
+
+\section{Conclusion}
+
+For cross-sectional volatility forecasting with a tabular foundation model, the most important decision is the context layout. Separating the market level from relative levels turns pooled learners, including a TFM used purely in context, into forecasters that beat per-asset HAR at one day and do not break down at one month. Within that layout, TabPFN matches a tree ensemble trained on up to ten times as much history, and it provides calibrated predictive distributions without training. Its edge is data efficiency, not accuracy beyond a well-fed tree ensemble.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\appendix
+
+\section{Per-asset results}\label{app:assets}
+The 40 stocks are AAPL, ADBE, AMD, AMGN, AMZN, AXP, BA, CAT, CRM, CSCO, CVX, DIS, GE, GOOGL, GS, HD, HON, IBM, JNJ, JPM, KO, MCD, META, MMM, MRK, MSFT, NFLX, NKE, NVDA, ORCL, PG, PM, SHW, TRV, TSLA, UNH, V, VZ, WMT and XOM. Figure~\ref{fig:assets} shows TabPFN \decomp against OLS and LightGBM \decomp for each of them at $h=1$.
+
+\begin{figure}[ht]
+\centering
+\includegraphics{figures/fig_assets.pdf}
+\caption{Per-asset QLIKE ratio of TabPFN \decomp (120-day context) to OLS \decomp (same context) and to LightGBM \decomp (full history), $h=1$, 465 origins per asset.}
+\label{fig:assets}
+\Description{Dot plot of per-asset loss ratios for 40 stocks.}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics{figures/fig_crypto.pdf}
+\caption{Crypto assets, $h=1$: QLIKE relative to per-asset HAR for assets with long and short histories.}
+\label{fig:crypto}
+\Description{Grouped bar chart of loss ratios for five methods and two asset groups.}
+\end{figure}
+
+\section{Crypto-asset panel}\label{app:crypto}
+We also ran the pipeline on a liquidity-ranked crypto panel from Binance 5-minute bars, with 7- and 30-day HAR windows and no VIX. TabPFN was evaluated at $h=1$ on every 20th day from August 2020 to October 2026 (114 origins, 3,412 asset--origins with all methods). Figure~\ref{fig:crypto} splits the forecasts by whether the asset has enough history for the per-asset OLS \ts benchmark. For assets with long histories, no pooled method improves on per-asset HAR by more than 1\%. For the 103 forecasts of short-history assets, every pooled method reduces the loss by 55--61\%, but TabPFN does no better than OLS in the same layout.
+
+
+\end{document}

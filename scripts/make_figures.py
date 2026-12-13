@@ -31,8 +31,8 @@ BLUE, ORANGE, AQUA, GRAY = "#257de0", "#f47230", "#00b894", "#8c8c8c"
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 COLOR = {"har": GRAY, "ols": BLUE, "tabpfn": ORANGE}
 LABEL = {
-    "har_asset": "종목별 HAR", "har_pooled": "pooled HAR",
-    "ols_ts": "OLS ts (HAR+하락분산+VIX)", "ols_panel": "OLS panel", "ols_decomp": "OLS decomp",
+    "har_asset": "per-asset HAR", "har_pooled": "pooled HAR",
+    "ols_ts": "OLS ts (HAR+downside var.+VIX)", "ols_panel": "OLS panel", "ols_decomp": "OLS decomp",
     "ols_decomp_mvix": "OLS decomp + VIX", "tabpfn_panel": "TabPFN panel",
     "tabpfn_decomp": "TabPFN decomp", "tabpfn_decomp_mvix": "TabPFN decomp + VIX",
 }
@@ -96,8 +96,8 @@ def save(fig, out: Path, name: str) -> None:
 # --- figures ----------------------------------------------------------------------------
 def fig0_layouts(out: Path) -> None:
     fig, axes = plt.subplots(2, 2, figsize=(9, 5.6))
-    spec = [("ts — 한 종목의 과거만", "ts"), ("xs — 직전 하루의 전 종목", "xs"),
-            ("panel — 최근 며칠 × 전 종목", "panel"), ("decomp — panel과 같은 칸, 목표는 U", "decomp")]
+    spec = [("ts — one asset's past only", "ts"), ("xs — all assets on the last day", "xs"),
+            ("panel — recent days × all assets", "panel"), ("decomp — same cells as panel, target U", "decomp")]
     for ax, (title, mode) in zip(axes.ravel(), spec):
         for r in range(5):
             for c in range(7):
@@ -108,15 +108,15 @@ def fig0_layouts(out: Path) -> None:
             ax.text(-0.35, 4 - r + 0.4, "ABCDE"[r], ha="center", va="center", color=INK2)
         ax.text(5.43, -0.45, "t−1", ha="center", color=INK2, fontsize=9.5)
         ax.text(6.43, -0.45, "t", ha="center", color=INK2, fontsize=9.5)
-        ax.text(2.4, -0.45, "← 과거", ha="center", color=INK2, fontsize=9.5)
+        ax.text(2.4, -0.45, "← past", ha="center", color=INK2, fontsize=9.5)
         ax.set_xlim(-0.8, 7.2)
         ax.set_ylim(-0.8, 5.1)
         ax.set_aspect("equal")
         ax.axis("off")
         ax.set_title(title, fontsize=11.5)
     h = [plt.Rectangle((0, 0), 1, 1, facecolor=AQUA), plt.Rectangle((0, 0), 1, 1, facecolor=ORANGE)]
-    fig.legend(h, ["context (답이 확정된 예제)", "query (오늘 예측할 칸)"], loc="lower center", ncol=2)
-    fig.suptitle("그림 0. 네 가지 행 배치 — 종목(A–E) × 날짜 격자에서 모델에게 보여주는 칸", x=0.02, ha="left",
+    fig.legend(h, ["context (examples with known answers)", "query (cells to forecast today)"], loc="lower center", ncol=2)
+    fig.suptitle("Figure 0. Four row layouts — which cells of the asset (A–E) × date grid the model sees", x=0.02, ha="left",
                  fontsize=13, fontweight="bold", color=INK)
     fig.tight_layout(rect=(0, 0.06, 1, 0.95))
     save(fig, out, "fig0_layouts.png")
@@ -126,28 +126,28 @@ def fig1_data(out: Path, eq: pd.DataFrame, cr: pd.DataFrame, vix: pd.Series) -> 
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 6.4))
     m = eq.groupby("date")["rv"].mean()
     vol = np.sqrt(m * 252) * 100
-    a1.plot(vol.index, vol.rolling(20).mean(), color=BLUE, linewidth=1.6, label="40종목 평균 실현변동성 (5분 RV, 20일 평균)")
+    a1.plot(vol.index, vol.rolling(20).mean(), color=BLUE, linewidth=1.6, label="mean realized volatility of 40 stocks (5-min RV, 20-day mean)")
     v = vix.loc[vol.index.min():vol.index.max()]
-    a1.plot(v.index, v.rolling(20).mean(), color=GRAY, linewidth=1.2, label="VIX (20일 평균)")
-    a1.set_ylabel("연율 변동성 (%)")
-    a1.set_title("(a) 미국 주식 (VOLARE 40종목) — 변동성은 몰려서 오르고 천천히 식는다")
+    a1.plot(v.index, v.rolling(20).mean(), color=GRAY, linewidth=1.2, label="VIX (20-day mean)")
+    a1.set_ylabel("annualized volatility (%)")
+    a1.set_title("(a) US equities (VOLARE, 40 stocks) — volatility rises in clusters and decays slowly")
     a1.legend(loc="upper left")
     ygrid(a1)
     c = cr.groupby("date")["rv"].median()
     cv = np.sqrt(c * 365) * 100
-    a2.plot(cv.index, cv.rolling(20).mean(), color=ORANGE, linewidth=1.6, label="코인 중앙값 실현변동성 (20일 평균)")
+    a2.plot(cv.index, cv.rolling(20).mean(), color=ORANGE, linewidth=1.6, label="median realized volatility of coins (20-day mean)")
     top = cv.rolling(20).mean().max() * 1.12
-    for d, txt in [("2020-03-12", "COVID"), ("2021-05-19", "2021-05 폭락"), ("2022-05-12", "LUNA"),
+    for d, txt in [("2020-03-12", "COVID"), ("2021-05-19", "2021-05 crash"), ("2022-05-12", "LUNA"),
                    ("2022-11-09", "FTX"), ("2025-10-10", "2025-10-10")]:
         x = pd.Timestamp(d)
         a2.axvline(x, color="#bdbdbd", linewidth=0.8, linestyle=":", zorder=0)
         a2.text(x, top, txt, ha="center", va="bottom", fontsize=9, color=INK2)
     a2.set_ylim(0, top * 1.12)
-    a2.set_ylabel("연율 변동성 (%)")
-    a2.set_title("(b) 암호화폐 (Binance 5분봉) — 주식보다 수준이 3~4배 높고 사건마다 급등")
+    a2.set_ylabel("annualized volatility (%)")
+    a2.set_title("(b) Crypto (Binance 5-min bars) — 3–4× the equity level, spiking at every event")
     a2.legend(loc="upper right", bbox_to_anchor=(1, 0.9))
     ygrid(a2)
-    fig.suptitle("그림 1. 데이터 개요", x=0.02, ha="left", fontsize=14, fontweight="bold", color=INK)
+    fig.suptitle("Figure 1. Data overview", x=0.02, ha="left", fontsize=14, fontweight="bold", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.96))
     save(fig, out, "fig1_data_overview.png")
 
@@ -166,19 +166,19 @@ def fig2_decomp(out: Path, eq: pd.DataFrame) -> None:
         a2.plot(g.index, g["u"].rolling(5).mean(), color="#b5b5b5", linewidth=1)
         a2.text(g.index[-1] + pd.Timedelta(days=2), g["u"].mean(), s, fontsize=8.5, color=INK2, va="center")
     mm = d.groupby("date")["m"].first()
-    a1.plot(mm.index, mm.rolling(5).mean(), color=BLUE, linewidth=2.2, label="M: 그날 40종목 평균 (시장 수준)")
+    a1.plot(mm.index, mm.rolling(5).mean(), color=BLUE, linewidth=2.2, label="M: mean of the 40 stocks that day (market level)")
     a1.set_ylabel("log RV")
     span = mm.max() - mm.min()
-    a1.set_title(f"(a) 종목 5개의 log RV (회색)와 시장 수준 M (파랑) — 3월에 모두 함께 급등, M은 {span:.1f}만큼 이동")
+    a1.set_title(f"(a) log RV of 5 stocks (grey) and market level M (blue) — all jump together in March, M moves by {span:.1f}")
     a1.legend(loc="upper left")
     ygrid(a1)
     a2.axhline(0, color=BLUE, linewidth=1.2)
     a2.set_ylabel("U = log RV − M")
-    a2.set_title("(b) 같은 종목들의 상대 수준 U — 대체로 자기 자리(±0.5) 근처에 머문다")
+    a2.set_title("(b) Relative level U of the same stocks — mostly stays near its own level (±0.5)")
     ygrid(a2)
     half = (a1.get_ylim()[1] - a1.get_ylim()[0]) / 2
     a2.set_ylim(-half, half)  # same span as panel (a), so the two can be compared by eye
-    fig.suptitle("그림 2. 왜 분해(decomp)하는가 — 2020년 상반기 COVID 충격 (5일 이동평균, 위아래 같은 눈금 폭)", x=0.02, ha="left",
+    fig.suptitle("Figure 2. Why decompose — the COVID shock in 2020 H1 (5-day moving average, same axis span top and bottom)", x=0.02, ha="left",
                  fontsize=14, fontweight="bold", color=INK)
     fig.tight_layout(rect=(0, 0, 0.97, 0.96))
     save(fig, out, "fig2_decomposition_intuition.png")
@@ -188,7 +188,7 @@ def bars_from_one(ax, xs, vals, colors, width, hatches=None, note_y=None):
     """Vertical bars that start at the reference 1 (= per-asset HAR); label at the bar end."""
     for i, (x, v, c) in enumerate(zip(xs, vals, colors)):
         if np.isnan(v):
-            ax.text(x, note_y if note_y is not None else 1.0, "미실행", ha="center", va="center",
+            ax.text(x, note_y if note_y is not None else 1.0, "not run", ha="center", va="center",
                     fontsize=8.5, color=INK2)
             continue
         ax.bar(x, v - 1, width, bottom=1, color=c, edgecolor="white", linewidth=2,
@@ -201,7 +201,7 @@ def bars_from_one(ax, xs, vals, colors, width, hatches=None, note_y=None):
 def bars_with_labels(ax, xs, vals, colors, width, hatches=None, fmt="{:.3f}", ci=None):
     for i, (x, v, c) in enumerate(zip(xs, vals, colors)):
         if np.isnan(v):
-            ax.text(x, 1.0, "미실행", ha="center", va="bottom", fontsize=8.5, color=INK2)
+            ax.text(x, 1.0, "not run", ha="center", va="bottom", fontsize=8.5, color=INK2)
             continue
         ax.bar(x, v, width, color=c, edgecolor="white", linewidth=2,
                hatch=(hatches[i] if hatches else None))
@@ -219,8 +219,8 @@ def fig3_layouts(out: Path, w: pd.DataFrame, t: pd.DataFrame) -> None:
     n_s = int(pd.Series(tid[stress]).nunique())
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.6))
     for ax, mask, title, ylim in [
-            (axes[0], np.ones(len(w), bool), f"(a) 전체 — 예측 시점 {w.index.get_level_values(1).nunique()}개", (0.94, 1.04)),
-            (axes[1], stress, f"(b) 위기 구간 VIX>30 — 예측 시점 {n_s}개", (0.62, 1.05))]:
+            (axes[0], np.ones(len(w), bool), f"(a) All — {w.index.get_level_values(1).nunique()} forecast origins", (0.94, 1.04)),
+            (axes[1], stress, f"(b) Stress, VIX>30 — {n_s} forecast origins", (0.62, 1.05))]:
         s = w.loc[mask]
         base = s["har_asset"].mean()
         for k, lay in enumerate(["ts", "panel", "decomp"]):
@@ -234,10 +234,10 @@ def fig3_layouts(out: Path, w: pd.DataFrame, t: pd.DataFrame) -> None:
         ax.set_ylim(*ylim)
         ax.set_title(title)
         ygrid(ax)
-    axes[0].set_ylabel("QLIKE 비율 (기준선 1 = 종목별 HAR, 아래로 갈수록 좋음)")
+    axes[0].set_ylabel("QLIKE ratio (1 = per-asset HAR, lower is better)")
     h = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=ORANGE)]
-    fig.legend(h, ["OLS (선형 대조군)", "TabPFN"], loc="upper left", ncol=2, bbox_to_anchor=(0.01, 0.9))
-    fig.suptitle("그림 3. 행 배치 효과 — 미국 주식, 5일 간격 (TabPFN ts는 미실행)",
+    fig.legend(h, ["OLS (linear control)", "TabPFN"], loc="upper left", ncol=2, bbox_to_anchor=(0.01, 0.9))
+    fig.suptitle("Figure 3. Layout effect — US equities, every 5th day (TabPFN ts not run)",
                  x=0.02, ha="left", fontsize=13, fontweight="bold", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.86))
     save(fig, out, "fig3_layout_effect.png")
@@ -266,8 +266,8 @@ def fig4_main(out: Path, w: pd.DataFrame) -> None:
     a1.set_yticks(range(len(methods)), [LABEL[m] for m in methods])
     a1.set_xlim(0.9, 1.045)
     a1.invert_yaxis()
-    a1.set_xlabel("종목별 HAR 대비 QLIKE 비율 (기준선 1에서 왼쪽으로 갈수록 좋음), 검은 선 = 95% 구간")
-    a1.set_title("(a) 전체 성적 — 예측 시점 465개 × 40종목")
+    a1.set_xlabel("QLIKE ratio vs per-asset HAR (left of 1 is better), black line = 95% interval")
+    a1.set_title("(a) Overall — 465 forecast origins × 40 stocks")
     xgrid(a1)
     pairs = [("tabpfn_panel", "ols_panel", "panel"), ("tabpfn_decomp", "ols_decomp", "decomp"),
              ("tabpfn_decomp_mvix", "ols_decomp_mvix", "decomp + VIX"),
@@ -282,10 +282,10 @@ def fig4_main(out: Path, w: pd.DataFrame) -> None:
     a2.set_yticks(range(len(pairs)), [p[2] for p in pairs])
     a2.set_xlim(0.955, 1.06)
     a2.invert_yaxis()
-    a2.set_xlabel("TabPFN ÷ OLS (기준선 1 = OLS, 왼쪽일수록 TabPFN 우위)")
-    a2.set_title("(b) TabPFN ÷ OLS — 같은 배치끼리")
+    a2.set_xlabel("TabPFN ÷ OLS (1 = OLS, left means TabPFN better)")
+    a2.set_title("(b) TabPFN ÷ OLS — within the same layout")
     xgrid(a2)
-    fig.suptitle("그림 4. 핵심 결과 — 미국 주식, 하루 앞(h=1) 예측, 2017-08 ~ 2026-10", x=0.02, ha="left",
+    fig.suptitle("Figure 4. Main result — US equities, one-day-ahead (h=1) forecasts, 2017-08 to 2026-10", x=0.02, ha="left",
                  fontsize=14, fontweight="bold", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     save(fig, out, "fig4_main_result.png")
@@ -312,13 +312,13 @@ def fig5_regimes(out: Path, w: pd.DataFrame, t: pd.DataFrame) -> None:
         bars_from_one(ax, xs, g[m].to_numpy(), [COLOR[family(m)]] * 4, width - 0.02,
                       hatches=["///" if m.endswith("mvix") else None] * 4)
     ax.axhline(1, color=INK2, linewidth=1)
-    ax.set_xticks(range(len(labs)), [f"{l}\n(시점 {n[l]}개)" for l in labs])
+    ax.set_xticks(range(len(labs)), [f"{l}\n({n[l]} origins)" for l in labs])
     ax.set_ylim(0.68, 1.04)
-    ax.set_ylabel("QLIKE 비율 (기준선 1 = 종목별 HAR)")
+    ax.set_ylabel("QLIKE ratio (1 = per-asset HAR)")
     h = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=ORANGE),
          plt.Rectangle((0, 0), 1, 1, facecolor=ORANGE, hatch="///", edgecolor="white")]
     ax.legend(h, [LABEL[m] for m in methods], loc="lower left")
-    ax.set_title("그림 5. 시장 상황(VIX 구간)별 성적 — 평상시엔 TabPFN이, 위기엔 분해 구조와 VIX가 이득을 만든다",
+    ax.set_title("Figure 5. Results by market regime (VIX bin) — TabPFN helps in calm markets, decomposition and VIX in crises",
                  fontsize=12.5)
     ygrid(ax)
     fig.tight_layout()
@@ -340,11 +340,11 @@ def fig6_cumulative(out: Path, w: pd.DataFrame, t: pd.DataFrame, vix: pd.Series)
             start = None
     ax.plot(dates.reindex(d2.index), d2, color=GRAY, linewidth=2)
     ax.plot(dates.reindex(d1.index), d1, color=BLUE, linewidth=2)
-    ax.text(dates.max(), d2.iloc[-1], "  TabPFN decomp + VIX\n  vs 종목별 HAR", va="center", fontsize=9, color=INK)
+    ax.text(dates.max(), d2.iloc[-1], "  TabPFN decomp + VIX\n  vs per-asset HAR", va="center", fontsize=9, color=INK)
     ax.text(dates.max(), d1.iloc[-1], "  TabPFN decomp\n  vs OLS decomp", va="center", fontsize=9, color=INK)
     ax.axhline(0, color=INK2, linewidth=0.8)
-    ax.set_ylabel("누적 QLIKE 감소량 (위로 갈수록 TabPFN 우위)")
-    ax.set_title("그림 6. 이득이 언제 쌓였나 — 회색 띠는 VIX>30 기간", fontsize=12.5)
+    ax.set_ylabel("cumulative QLIKE reduction (up = TabPFN better)")
+    ax.set_title("Figure 6. When the gains accrued — grey bands are VIX>30 periods", fontsize=12.5)
     ygrid(ax)
     fig.tight_layout(rect=(0, 0, 0.86, 1))
     save(fig, out, "fig6_cumulative_gain.png")
@@ -359,8 +359,8 @@ def fig7_assets(out: Path, w: pd.DataFrame) -> None:
     ax.axvline(1, color=INK2, linewidth=1)
     ax.set_yticks(range(len(r)), r.index, fontsize=8.5)
     ax.invert_yaxis()
-    ax.set_xlabel("TabPFN decomp ÷ OLS decomp (1보다 작으면 TabPFN 우위)")
-    ax.set_title(f"그림 7. 종목별 비교 — {len(r)}종목 중 {k}종목에서 TabPFN 우위", fontsize=12.5)
+    ax.set_xlabel("TabPFN decomp ÷ OLS decomp (below 1 = TabPFN better)")
+    ax.set_title(f"Figure 7. Per-asset comparison — TabPFN better on {k} of {len(r)} stocks", fontsize=12.5)
     xgrid(ax)
     fig.tight_layout()
     save(fig, out, "fig7_per_asset.png")
@@ -375,8 +375,8 @@ def fig8_crypto(out: Path, root: Path) -> None:
     short = w["ols_ts"].isna()
     methods = ["har_pooled", "ols_decomp", "tabpfn_decomp", "ols_panel", "tabpfn_panel"]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
-    for ax, mask, title in [(axes[0], ~short, f"(a) 이력이 충분한 종목 ({int((~short).sum())}건)"),
-                            (axes[1], short, f"(b) 이력이 짧은 종목 ({int(short.sum())}건)")]:
+    for ax, mask, title in [(axes[0], ~short, f"(a) Assets with long histories ({int((~short).sum())} forecasts)"),
+                            (axes[1], short, f"(b) Assets with short histories ({int(short.sum())} forecasts)")]:
         s = w.loc[mask]
         vals = [s[m].mean() / s["har_asset"].mean() for m in methods]
         bars_with_labels(ax, range(len(methods)), vals, [COLOR[family(m)] for m in methods], 0.6)
@@ -385,8 +385,8 @@ def fig8_crypto(out: Path, root: Path) -> None:
         ax.set_title(title)
         ax.set_ylim(0, 1.15)
         ygrid(ax)
-    axes[0].set_ylabel("종목별 HAR 대비 QLIKE 비율")
-    fig.suptitle("그림 8. 암호화폐 — TabPFN 고유 이득은 없고, '여러 종목을 함께 쓰는' 효과만 크다",
+    axes[0].set_ylabel("QLIKE ratio vs per-asset HAR")
+    fig.suptitle("Figure 8. Crypto — no TabPFN-specific gain; only the effect of pooling many assets is large",
                  x=0.02, ha="left", fontsize=13, fontweight="bold", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     save(fig, out, "fig8_crypto_pooling.png")
@@ -435,7 +435,7 @@ def build_fig9(ws: dict[int, pd.DataFrame]):
     series = [  # (method, label, colour, linestyle, marker)
         ("lgbm_decomp_monthly", "LightGBM decomp", AQUA, "-", "o"),
         ("ols_decomp", "OLS decomp", BLUE, "-", "o"),
-        ("ols_ts", "OLS ts (HAR+하락분산+VIX)", BLUE, ":", "s"),
+        ("ols_ts", "OLS ts (HAR+downside var.+VIX)", BLUE, ":", "s"),
         ("lgbm_panel_monthly", "LightGBM panel", AQUA, "--", "^"),
         ("ols_panel", "OLS panel", BLUE, "--", "^"),
     ]
@@ -458,22 +458,22 @@ def build_fig9(ws: dict[int, pd.DataFrame]):
     tx = np.array([hs.index(h) for h in th]) - 0.2
     a1.errorbar(tx, [v[0] for v in tp], yerr=[[v[0] - v[1] for v in tp], [v[2] - v[0] for v in tp]], color=ORANGE,
                 marker="D", ms=7, lw=1.8, elinewidth=1.0)
-    a1.text(tx[0], tp[0][1] - 0.012, "TabPFN decomp\n(h=22 미실행)", color=ORANGE, ha="center", va="top",
+    a1.text(tx[0], tp[0][1] - 0.012, "TabPFN decomp\n(h=22 not run)", color=ORANGE, ha="center", va="top",
             fontsize=10)
     a1.axhline(1, color=GRAY, lw=1.2)
     yt = [0.8, 1.0, 1.2, 1.4, 1.6]
-    a1.set_yticks(yt, ["0.8", "종목별 HAR 1.0", "1.2", "1.4", "1.6"])
-    a1.set_xticks(x, [f"h={h}\n({lab})" for h, lab in zip(hs, ["1일", "1주", "1달"])])
+    a1.set_yticks(yt, ["0.8", "per-asset HAR 1.0", "1.2", "1.4", "1.6"])
+    a1.set_xticks(x, [f"h={h}\n({lab})" for h, lab in zip(hs, ["1 day", "1 week", "1 month"])])
     a1.set_xlim(-0.85, 3.45)
     a1.set_ylim(0.74, 1.78)
-    a1.set_ylabel("QLIKE 손실비, 종목별 HAR 대비 (낮을수록 좋음)")
-    a1.set_title("a  decomp는 예측 기간이 길어져도 유지, panel은 무너짐")
+    a1.set_ylabel("QLIKE loss ratio vs per-asset HAR (lower is better)")
+    a1.set_title("a  decomp holds at longer horizons, panel breaks down")
     ygrid(a1)
 
-    comps = [("tabpfn_decomp", "lgbm120_decomp_origin", "TabPFN ÷ LightGBM\n(같은 최근 120일)", ORANGE),
-             ("tabpfn_decomp", "lgbm_decomp_monthly", "TabPFN ÷ LightGBM\n(전체 이력)", ORANGE),
-             ("lgbm120_decomp_origin", "lgbm_decomp_monthly", "LightGBM 120일\n÷ 전체 이력", AQUA),
-             ("tabpfn_decomp", "ols_decomp", "TabPFN ÷ OLS\n(같은 120일)", ORANGE)]
+    comps = [("tabpfn_decomp", "lgbm120_decomp_origin", "TabPFN ÷ LightGBM\n(same last 120 days)", ORANGE),
+             ("tabpfn_decomp", "lgbm_decomp_monthly", "TabPFN ÷ LightGBM\n(full history)", ORANGE),
+             ("lgbm120_decomp_origin", "lgbm_decomp_monthly", "LightGBM 120 days\n÷ full history", AQUA),
+             ("tabpfn_decomp", "ols_decomp", "TabPFN ÷ OLS\n(same 120 days)", ORANGE)]
     for i, (a, b, lab, c) in enumerate(comps):
         for h, dy, mk, fill in ((1, -0.14, "o", c), (5, 0.14, "s", "white")):
             if a not in ws[h] or b not in ws[h]:
@@ -489,8 +489,8 @@ def build_fig9(ws: dict[int, pd.DataFrame]):
     a2.set_yticks(range(len(comps)), [c[2] for c in comps])
     a2.invert_yaxis()
     a2.set_xlim(0.965, 1.06)
-    a2.set_xlabel("손실비 (95% 구간), 모두 decomp 배치\n← 왼쪽 모델이 더 좋음")
-    a2.set_title("b  같은 데이터면 TabPFN ≥ LightGBM, 긴 이력은 LightGBM 몫")
+    a2.set_xlabel("loss ratio (95% interval), all decomp layout\n← left-hand model better")
+    a2.set_title("b  on the same data TabPFN ≥ LightGBM; long history favours LightGBM")
     xgrid(a2)
     fig.tight_layout(w_pad=3)
     return fig
@@ -501,11 +501,11 @@ def fig9_horizon_lgbm(out: Path, ws: dict[int, pd.DataFrame]) -> None:
 
 
 DIST_METHODS = [  # (method, label, colour, linestyle, marker); all in the decomp layout, market HAR
-    ("tabpfn_decomp", "TabPFN (120일 문맥)", ORANGE, "-", "D"),
-    ("lgbmq_decomp", "LightGBM 분위수 (전체 이력)", AQUA, "-", "^"),
-    ("lgbmq120_decomp", "LightGBM 분위수 (같은 120일)", AQUA, "--", "^"),
-    ("lgbm_decomp", "LightGBM 평균+정규 (전체 이력)", GRAY, "-", "o"),
-    ("ols_decomp", "OLS 평균+정규 (같은 120일)", BLUE, "-", "s"),
+    ("tabpfn_decomp", "TabPFN (120-day context)", ORANGE, "-", "D"),
+    ("lgbmq_decomp", "quantile LightGBM (full history)", AQUA, "-", "^"),
+    ("lgbmq120_decomp", "quantile LightGBM (same 120 days)", AQUA, "--", "^"),
+    ("lgbm_decomp", "LightGBM mean+Gaussian (full history)", GRAY, "-", "o"),
+    ("ols_decomp", "OLS mean+Gaussian (same 120 days)", BLUE, "-", "s"),
 ]
 
 
@@ -520,7 +520,7 @@ def build_fig10(sc: dict[int, pd.DataFrame]):
     fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(16.5, 5.2), gridspec_kw={"width_ratios": [1.0, 1.15, 1.1]})
     d1 = sc[1]
     alphas = np.array([0.2, 0.1, 0.05, 0.025, 0.01])
-    a1.plot(alphas, alphas, color=GRAY, lw=1.2, label="완벽한 보정 (대각선)")
+    a1.plot(alphas, alphas, color=GRAY, lw=1.2, label="perfect calibration (diagonal)")
     for m, lab, c, ls, mk in DIST_METHODS:
         p = d1.loc[d1.method == m, "pit"].to_numpy()
         a1.plot(alphas, [(p > 1 - a).mean() for a in alphas], color=c, ls=ls, marker=mk, ms=6, lw=1.8, label=lab)
@@ -528,9 +528,9 @@ def build_fig10(sc: dict[int, pd.DataFrame]):
     ticks = [0.01, 0.025, 0.05, 0.1, 0.2]
     a1.set_xticks(ticks, ["1%", "2.5%", "5%", "10%", "20%"]); a1.set_yticks(ticks, ["1%", "2.5%", "5%", "10%", "20%"])
     a1.minorticks_off()
-    a1.set_xlabel("명목 상단 꼬리 확률 (예: 1% = 99% 분위수)")
-    a1.set_ylabel("실제로 그 분위수를 넘은 비율")
-    a1.set_title("a  상단 꼬리 보정 (h=1)")
+    a1.set_xlabel("nominal upper-tail probability (e.g. 1% = 99% quantile)")
+    a1.set_ylabel("observed share above that quantile")
+    a1.set_title("a  upper-tail calibration (h=1)")
     a1.legend(loc="lower right", fontsize=9.5)
     ygrid(a1)
 
@@ -544,15 +544,15 @@ def build_fig10(sc: dict[int, pd.DataFrame]):
         a2.bar(k + w / 2, st, w, color=c, hatch="//", edgecolor="white")
         a2.text(k - w / 2, allr + 0.12, f"{allr:.1f}", ha="center", fontsize=10, color=INK)
         a2.text(k + w / 2, st + 0.12, f"{st:.1f}", ha="center", fontsize=10, color=INK)
-    a2.axhline(1, color=GRAY, lw=1.2, ls="--", label="목표 1%")
-    short = {"tabpfn_decomp": "TabPFN\n120일", "lgbmq_decomp": "GBM 분위\n전체 이력", "lgbmq120_decomp": "GBM 분위\n120일",
-             "lgbm_decomp": "GBM 정규\n전체 이력", "ols_decomp": "OLS 정규\n120일"}
+    a2.axhline(1, color=GRAY, lw=1.2, ls="--", label="target 1%")
+    short = {"tabpfn_decomp": "TabPFN\n120 d", "lgbmq_decomp": "GBM-Q\nfull", "lgbmq120_decomp": "GBM-Q\n120 d",
+             "lgbm_decomp": "GBM-N\nfull", "ols_decomp": "OLS-N\n120 d"}
     a2.set_xticks(x, [short.get(m, m) for m, *_ in DIST_METHODS], fontsize=9.5)
-    a2.set_ylabel("99% 분위수 초과율 (%)")
-    a2.bar(np.nan, np.nan, color=INK2, alpha=0.55, label="전체 기간")
+    a2.set_ylabel("99% quantile exceedance (%)")
+    a2.bar(np.nan, np.nan, color=INK2, alpha=0.55, label="whole period")
     a2.bar(np.nan, np.nan, color=INK2, hatch="//", edgecolor="white", label="VIX>30")
     a2.legend(loc="upper left", fontsize=10)
-    a2.set_title("b  변동성 VaR(99%) 초과율, h=1")
+    a2.set_title("b  volatility VaR (99%) exceedance, h=1")
     ygrid(a2)
 
     ref = "tabpfn_decomp"
@@ -572,8 +572,8 @@ def build_fig10(sc: dict[int, pd.DataFrame]):
     a3.axvline(1, color=GRAY, lw=1.2)
     a3.set_yticks(range(len(rows)), [next(lab for mm, lab, *_ in DIST_METHODS if mm == m).replace(" (", "\n(") for m in rows])
     a3.invert_yaxis()
-    a3.set_xlabel("CRPS ÷ TabPFN (95% 구간)\n1보다 크면 TabPFN의 분포가 더 정확 →")
-    a3.set_title("c  분포 점수(CRPS): 같은 데이터면 TabPFN ≥ 분위수 GBM")
+    a3.set_xlabel("CRPS ÷ TabPFN (95% interval)\nabove 1 = TabPFN distribution more accurate →")
+    a3.set_title("c  distribution score (CRPS): on the same data TabPFN ≥ quantile GBM")
     xgrid(a3)
     fig.tight_layout(w_pad=2.5)
     return fig
@@ -581,6 +581,84 @@ def build_fig10(sc: dict[int, pd.DataFrame]):
 
 def fig10_distribution(out: Path, sc: dict[int, pd.DataFrame]) -> None:
     save(build_fig10(sc), out, "fig10_distribution.png")
+
+
+WINDOW_RUNS = {  # model -> {window: (results folder, method name in that folder)}, h=5, decomp, market HAR
+    "TabPFN": {"120": ("tabpfn_volare_s5_h5", "tabpfn_decomp"), "250": ("tabpfn_volare_s5_h5_L250", "tabpfn_decomp")},
+    "quantile LightGBM": {"120": ("lgbmq120_volare_s5_h5", "lgbmq120_decomp_origin"),
+                     "250": ("lgbmq250_volare_s5_h5", "lgbmq250_decomp_origin"),
+                     "full": ("lgbmq_volare_s5_h5", "lgbmq_decomp_monthly")},
+    "LightGBM mean+Gaussian": {"120": ("lgbm120_volare_s5_h5", "lgbm120_decomp_origin"),
+                       "250": ("lgbm250_volare_s5_h5", "lgbm250_decomp_origin"),
+                       "full": ("lgbm_volare_s5_h5", "lgbm_decomp_monthly")},
+    "OLS": {"120": ("ols_volare_s5_L120_h5", "ols_decomp"), "250": ("ols_volare_s5_L250_h5_q", "ols_decomp")},
+}
+WINDOW_STYLE = {"TabPFN": (ORANGE, "-", "D"), "quantile LightGBM": (AQUA, "-", "^"),
+                "LightGBM mean+Gaussian": (GRAY, "--", "o"), "OLS": (BLUE, ":", "s")}
+# per-row CRPS method names in results/dist_scores (h=5)
+WINDOW_CRPS = {"TabPFN": {"120": "tabpfn_decomp", "250": "tabpfn250_decomp"},
+               "quantile LightGBM": {"120": "lgbmq120_decomp", "250": "lgbmq250_decomp", "full": "lgbmq_decomp"},
+               "LightGBM mean+Gaussian": {"120": "lgbm120_decomp", "250": "lgbm250_decomp", "full": "lgbm_decomp"},
+               "OLS": {"120": "ols_decomp", "250": "ols250_decomp"}}
+
+
+def load_windows(root: Path):
+    """Wide QLIKE (h=5) with one column per (model, window) plus har_asset, and wide CRPS likewise."""
+    res = root / "results"
+    cols = {}
+    for model, runs in WINDOW_RUNS.items():
+        for w, (folder, m) in runs.items():
+            f = pd.read_csv(res / folder / "forecasts_h5.csv")
+            cols[f"{model}|{w}"] = f[f.method == m].set_index(["asset", "tidx"])["qlike"]
+            if "har_asset" not in cols:
+                cols["har_asset"] = f[f.method == "har_asset"].set_index(["asset", "tidx"])["qlike"]
+    q = pd.DataFrame(cols).dropna()
+    sc = pd.concat([pd.read_csv(res / "dist_scores" / n) for n in ("dist_scores_h5.csv", "dist_scores_h5_L250.csv")])
+    sc = sc.drop_duplicates(["asset", "tidx", "method"]).pivot_table(index=["asset", "tidx"], columns="method", values="crps")
+    c = pd.DataFrame({f"{model}|{w}": sc[m] for model, d in WINDOW_CRPS.items() for w, m in d.items()}).dropna()
+    return q, c
+
+
+def build_fig11(q: pd.DataFrame, c: pd.DataFrame):
+    """(a) h=5 QLIKE vs full-history LightGBM (mean); (b) h=5 CRPS vs full-history quantile LightGBM.
+
+    Both panels are paired against the strongest full-history model of their kind, so the intervals
+    reflect the model-vs-model difference rather than the common variation against HAR."""
+    wins = ["120", "250", "full"]
+    xlab = ["last 120 days", "last 250 days", "full history\n(about 650–2,700 days)"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 5.0))
+    ref = "quantile LightGBM|full"
+    for ax, w_, base, h_ in ((a1, q, "LightGBM mean+Gaussian|full", 5), (a2, c, ref, 5)):
+        for k, model in enumerate(WINDOW_RUNS):
+            col, ls, mk = WINDOW_STYLE[model]
+            xs, ys, lo, hi = [], [], [], []
+            for i, w in enumerate(wins):
+                name = f"{model}|{w}"
+                if name not in w_ or name == base:
+                    if name == base:
+                        xs.append(i); ys.append(1.0); lo.append(1.0); hi.append(1.0)
+                    continue
+                r, l, h = ratio_ci_hac(w_, name, base, h_)
+                xs.append(i + (k - 1.5) * 0.05); ys.append(r); lo.append(l); hi.append(h)
+            ax.errorbar(xs, ys, yerr=[np.subtract(ys, lo), np.subtract(hi, ys)], color=col, ls=ls, marker=mk,
+                        ms=7, lw=2.0 if model == "TabPFN" else 1.5, elinewidth=1.0, label=model)
+        ax.set_xticks(range(len(wins)), xlab)
+        ax.set_xlim(-0.4, 2.4)
+        ax.legend(loc="upper right", fontsize=10)
+        ygrid(ax)
+    a1.axhline(1, color=GRAY, lw=1.0)
+    a1.set_ylabel("QLIKE ÷ LightGBM mean (full history) (lower is better)")
+    a1.set_title("a  mean forecast (h=5): with 250 days TabPFN matches full-history models")
+    a2.axhline(1, color=GRAY, lw=1.0)
+    a2.set_ylabel("CRPS ÷ quantile LightGBM (full history) (lower is better)")
+    a2.set_title("b  distributional forecast (h=5): TabPFN best at each data length")
+    a1.set_xlabel("data length used for training (context)"); a2.set_xlabel("data length used for training (context)")
+    fig.tight_layout(w_pad=3)
+    return fig
+
+
+def fig11_window(out: Path, root: Path) -> None:
+    save(build_fig11(*load_windows(root)), out, "fig11_context_length.png")
 
 
 def main() -> None:
@@ -615,6 +693,8 @@ def main() -> None:
         fig9_horizon_lgbm(out, load_horizons(root))
     if (root / "results/dist_scores/dist_scores_h1.csv").exists():
         fig10_distribution(out, load_dist_scores(root))
+    if (root / "results/tabpfn_volare_s5_h5_L250").exists() and (root / "results/dist_scores/dist_scores_h5_L250.csv").exists():
+        fig11_window(out, root)
 
 
 if __name__ == "__main__":
