@@ -1,7 +1,7 @@
 %% ICAIF-style paper (ACM sigconf). Build: latexmk -pdf main.tex   (or pdflatex, bibtex, pdflatex x2)
 %% Figures: python scripts/make_paper_figures.py   (writes paper/figures/*.pdf)
 %% Tables:  paper/tables/*.tex were generated from results/ by the same loss-ratio and DM code.
-\documentclass[sigconf,nonacm,anonymous]{acmart}
+\documentclass[sigconf,nonacm]{acmart}
 
 \usepackage{amsmath}
 \usepackage{xspace}
@@ -20,8 +20,13 @@
 
 \title{Market Level and Relative Risk: Tabular Foundation Models for Cross-Sectional Realized Volatility Forecasting}
 
-\author{Anonymous Author(s)}
-\affiliation{\institution{Anonymous Institution}\country{}}
+\author{Joonhyung Han}
+\affiliation{%
+  \department{Computer Science and Engineering}
+  \institution{Seoul National University}
+  \city{Seoul}
+  \country{Republic of Korea}}
+\email{gkswnsgud03@snu.ac.kr}
 
 \begin{abstract}
 Tabular foundation models (TFMs) such as TabPFN perform regression by in-context learning: a pretrained transformer reads a table of labelled rows and predicts a full distribution for new rows, with no gradient steps on the target task. We ask whether, and why, this helps forecast the realized volatility of a cross-section of stocks. Our first finding is that the \emph{row layout} matters more than the learner. Stacking recent asset--day rows into one pooled context (\panel) does not beat per-asset HAR at one day and breaks down at longer horizons (OLS loss ratio 1.128 at one week, 1.440 at one month). Splitting log volatility into a market level, forecast by a small time-series model, and a relative level, forecast by the pooled learner (\decomp), keeps every learner below HAR (one month: OLS \decomp/\panel 0.656, better for all 40 stocks). Within this layout, using 40 US large caps (5-minute RV, 2015--2026, 465 out-of-sample origins), TabPFN with a 120-day context reduces QLIKE by 1.2\% relative to OLS on the same rows ($p<.001$) and ties LightGBM trained on the full expanding history ($0.999$, $p=.80$). Given the same 120 days, it beats LightGBM ($0.988$, $p=.016$). At a one-week horizon, 120 days are too few, but a 250-day context closes the gap to full-history LightGBM ($1.004$, $p=.42$). LightGBM on the same 250 days still trails its full-history version by 1.6\%. Without any training, TabPFN's predictive quantiles are calibrated in the upper tail (99\% quantile exceeded 1.5\% of the time against 2.4\% for Gaussian heads) and match a full-history quantile LightGBM in CRPS. The advantage of the TFM is data efficiency, not superiority over a well-fed tree ensemble.
@@ -362,7 +367,7 @@ For cross-sectional volatility forecasting with a tabular foundation model, the 
 \appendix
 
 \section{Per-asset results}\label{app:assets}
-The 40 stocks are AAPL, ADBE, AMD, AMGN, AMZN, AXP, BA, CAT, CRM, CSCO, CVX, DIS, GE, GOOGL, GS, HD, HON, IBM, JNJ, JPM, KO, MCD, META, MMM, MRK, MSFT, NFLX, NKE, NVDA, ORCL, PG, PM, SHW, TRV, TSLA, UNH, V, VZ, WMT and XOM. Figure~\ref{fig:assets} shows TabPFN \decomp against OLS and LightGBM \decomp for each of them at $h=1$.
+The 40 stocks are AAPL, ADBE, AMD, AMGN, AMZN, AXP, BA, CAT, CRM, CSCO, CVX, DIS, GE, GOOGL, GS, HD, HON, IBM, JNJ, JPM, KO, MCD, META, MMM, MRK, MSFT, NFLX, NKE, NVDA, ORCL, PG, PM, SHW, TRV, TSLA, UNH, V, VZ, WMT and XOM. Figure~\ref{fig:assets} compares TabPFN with OLS and LightGBM per stock.
 
 \begin{figure}[ht]
 \centering
@@ -381,7 +386,7 @@ The 40 stocks are AAPL, ADBE, AMD, AMGN, AMZN, AXP, BA, CAT, CRM, CSCO, CVX, DIS
 \end{figure}
 
 \section{Crypto-asset panel}\label{app:crypto}
-We also ran the pipeline on a liquidity-ranked crypto panel from Binance 5-minute bars, with 7- and 30-day HAR windows and no VIX. TabPFN was evaluated at $h=1$ on every 20th day from August 2020 to October 2026 (114 origins, 3,412 asset--origins with all methods). Figure~\ref{fig:crypto} splits the forecasts by whether the asset has enough history for the per-asset OLS \ts benchmark. For assets with long histories, no pooled method improves on per-asset HAR by more than 1\%. For the 103 forecasts of short-history assets, every pooled method reduces the loss by 55--61\%, but TabPFN does no better than OLS in the same layout.
+We also ran the pipeline on a liquidity-ranked crypto panel from Binance 5-minute bars, with 7- and 30-day HAR windows and no VIX. TabPFN was evaluated at $h=1$ on every 20th day from August 2020 to October 2026 (114 origins, 3,412 asset--origins with all methods). Figure~\ref{fig:crypto} splits assets by history length. For assets with long histories, no pooled method improves on per-asset HAR by more than 1\%. For the 103 forecasts of short-history assets, every pooled method reduces the loss by 55--61\%, but TabPFN does no better than OLS in the same layout.
 
 
 \end{document}
