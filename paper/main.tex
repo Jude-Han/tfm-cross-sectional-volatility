@@ -68,6 +68,7 @@ A TFM sees only the rows it is given, so the central design choice is \emph{whic
 \item Within \decomp, TabPFN is the most data-efficient learner. With 120 days it matches LightGBM trained on up to 2,700 days at $h=1$. At $h=5$ it needs 250 days to do so, while LightGBM given the same 250 days does not (Section~\ref{sec:res-learner}).
 \item TabPFN's predictive distributions are well calibrated in the upper tail without training. Most of their advantage over Gaussian error models comes from distribution shape: a quantile LightGBM trained on the full history matches them (Section~\ref{sec:res-dist}).
 \end{itemize}
+\noindent Code to reproduce all experiments, figures and tables is available at \url{https://github.com/Jude-Han/tfm-cross-sectional-volatility}.
 
 %% -----------------------------------------------------------------------------------------
 \section{Background and Related Work}

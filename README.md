@@ -1,4 +1,6 @@
-# tfm-xs-vol — Cross-sectional (panel) volatility forecasting with Tabular Foundation Models
+# Market Level and Relative Risk: Tabular Foundation Models for Cross-Sectional Realized Volatility Forecasting
+
+Code for the paper of the same title (Joonhyung Han, Seoul National University). Paper: [`paper/main.pdf`](paper/main.pdf) · LaTeX source: [`paper/`](paper/).
 
 **Research question.** With the same TFM weights, how does realized-volatility forecasting performance change with *which rows* form the context (time series / cross-section / panel / market–relative decomposition)? Can a TFM, which needs no training and only swaps its context every day, overturn the finding that "a daily re-estimated HAR beats ML" (HARd to Beat)?
 
@@ -22,7 +24,7 @@ At forecast origin t and horizon h, a row (j, s) may enter the context only if *
 ## Structure
 
 ```
-tfm-xs-vol/
+tfm-cross-sectional-volatility/
 ├── src/tfm_xs_vol/
 │   ├── binance.py     # kline zip → daily RV, RS±, BPV, RQ, turnover (handles ms/µs timestamps)
 │   ├── data.py        # panel and FRED VIX loading
@@ -53,7 +55,7 @@ tfm-xs-vol/
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-which python                           # should be …/tfm-xs-vol/.venv/bin/python
+which python                           # should be …/<repo>/.venv/bin/python
 python -m pip install -e ".[dev]"     # core + tests
 python -m pip install -e ".[tfm]"     # TabPFN, TabICL (includes PyTorch, large)
 python -m pip install -e ".[ts,gbm]"  # optional: Chronos-2, LightGBM
